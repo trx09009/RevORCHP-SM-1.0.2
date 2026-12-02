@@ -54,29 +54,6 @@ def undo_log(y: np.ndarray) -> np.ndarray:
     return np.expm1(np.asarray(y, dtype=float))
 
 
-def eval_eta_poly(poly: dict[str, Any], pr: np.ndarray) -> np.ndarray:
-    """Evaluate a polynomial efficiency fit of pressure ratio, then clip it.
-
-    Only used by the ``pressure_hybrid`` variant for bundles that do not
-    predict ``hp_eta_is`` directly (see :func:`compute_variant`).
-
-    Parameters
-    ----------
-    poly : dict
-        ``"coeffs_desc"`` (polynomial coefficients, highest power first),
-        ``"eta_clip_min"`` and ``"eta_clip_max"``.
-    pr : numpy.ndarray
-        Pressure ratio ``p_cond / p_evap`` (dimensionless).
-
-    Returns
-    -------
-    numpy.ndarray
-        Efficiency (dimensionless), clipped to the given limits.
-    """
-    eta = np.polyval(np.asarray(poly["coeffs_desc"], dtype=float), np.asarray(pr, dtype=float))
-    return np.clip(eta, float(poly["eta_clip_min"]), float(poly["eta_clip_max"]))
-
-
 def build_feature_frame(
     *,
     T_brine_in_C: float,
@@ -206,8 +183,8 @@ def compute_variant(bundle: dict[str, Any], X: np.ndarray, q_pred: np.ndarray, v
     - ``inverse_cop``: the model predicts ``hp_inverse_COP`` (W / Q);
       ``hp_W_comp_W = Q * hp_inverse_COP``.
     - ``pressure_hybrid``: the model predicts condensing and evaporating
-      pressures, ``hp_W_is_proxy_W`` and (in the corrected bundles)
-      ``hp_eta_is``; ``hp_W_comp_W = hp_W_is_proxy_W / eta``.
+      pressures, ``hp_W_is_proxy_W`` and ``hp_eta_is``. Compressor power is
+      ``hp_W_comp_W = hp_W_is_proxy_W / eta``.
 
     Afterwards ``hp_W_comp_W`` is clipped to ``[0, Q]`` and
     ``hp_Q_source_W`` is set to ``Q - W`` so that the energy balance closes.
@@ -249,11 +226,11 @@ def compute_variant(bundle: dict[str, Any], X: np.ndarray, q_pred: np.ndarray, v
 
     q_cols = list(bundle["q_output_columns"])
     cfg = bundle["variant_configs"][variant]
-    cols = cfg.get("cols") or cfg.get("target_columns")
+    cols = cfg.get("cols")
     if not cols:
         raise KeyError(f"No target columns found for HP variant {variant!r}")
 
-    log_cols = set(cfg.get("log_cols", [])) | set(cfg.get("log_columns", []))
+    log_cols = set(cfg["log_cols"])
     raw = np.asarray(predict_model(bundle["variant_models"][variant],X), dtype=float)
     if raw.ndim == 1:
         raw = raw.reshape(1, -1)
@@ -286,10 +263,7 @@ def compute_variant(bundle: dict[str, Any], X: np.ndarray, q_pred: np.ndarray, v
         pcond = max(float(out["hp_p_cond_bar"]), SMALL)
         pevap = max(float(out["hp_p_evap_bar"]), SMALL)
         pr = pcond / pevap
-        # Corrected models learn the actual map efficiency. Historical bundles
-        # used a pressure-only polynomial, which cannot express flow effects.
-        eta = (float(np.clip(out["hp_eta_is"], 0.05, 1.0))
-               if "hp_eta_is" in out else float(eval_eta_poly(bundle["eta_poly"], np.array([pr]))[0]))
+        eta = float(np.clip(out["hp_eta_is"], 0.05, 1.0))
         Wis = max(float(out["hp_W_is_proxy_W"]), SMALL)
         W = Wis / max(eta, SMALL)
         out["hp_pressure_ratio"] = pr
@@ -422,8 +396,7 @@ def reconcile_pressures(out: dict[str, Any], bundle: dict[str, Any], *, T_brine_
         Output of :func:`enforce_operating_constraints` (must contain
         ``hp_T_evap_C``). Not modified; a copy is returned.
     bundle : dict
-        HP bundle. If it has no ``saturation_pressure_table``, ``out`` is
-        returned unchanged.
+        HP bundle containing the saturation-pressure lookup table.
     T_brine_in_C : float
         HP brine inlet temperature, °C.
     temperature_lift_K : float
@@ -441,9 +414,7 @@ def reconcile_pressures(out: dict[str, Any], bundle: dict[str, Any], *, T_brine_
         ``hp_pressure_ratio`` (only if both pressures are supported).
     """
     out = dict(out)
-    table = bundle.get("saturation_pressure_table")
-    if table is None:
-        return out
+    table = bundle["saturation_pressure_table"]
     for field in ["hp_p_cond_bar", "hp_p_evap_bar"]:
         if field in out:
             out[field.replace("_bar", "_surrogate_bar")] = out.pop(field)
@@ -543,7 +514,8 @@ def predict_1mw_hp_performance(
     ValueError
         If an input is not finite, ``T_brine_in_C <= T_brine_out_min_C``,
         ``p_brine_bar <= 0``, ``m_brine_max_kg_s <= 0``,
-        ``heating_load_W < 0`` or ``sink_deltaT_K <= 0``.
+        ``heating_load_W < 0``, ``sink_deltaT_K <= 0``, or the HP bundle
+        uses an unsupported format.
     KeyError
         If ``variant`` is not available in the bundle.
     FileNotFoundError
@@ -557,6 +529,12 @@ def predict_1mw_hp_performance(
             or m_brine_max_kg_s <= 0 or heating_load_W < 0 or sink_deltaT_K <= 0):
         raise ValueError("Invalid HP operating boundary, flow, pressure, load or sink difference")
     bundle = load_bundle(model_path)
+    if not isinstance(bundle, dict) or bundle.get("bundle_version") != "corrected_thermodynamic_reference_1.0.1":
+        raise ValueError("Unsupported HP bundle version. Use the corrected off-design bundle supplied with RevORCHP-SM.")
+    if "hp_eta_is" not in bundle.get("variant_configs", {}).get("pressure_hybrid", {}).get("cols", ()):
+        raise ValueError("Unsupported HP bundle format. The pressure_hybrid variant must predict hp_eta_is directly.")
+    if bundle.get("saturation_pressure_table") is None:
+        raise ValueError("Unsupported HP bundle format. The saturation_pressure_table is required.")
     input_columns = list(bundle["input_columns"])
 
     Xdf = build_feature_frame(
@@ -621,9 +599,9 @@ def predict_1mw_hp_performance(
         }
 
     if result["hp"]["hp_constraint_projection_applied"]:
-        result["warnings"].append("HP output projected to requested-load, condenser and source-capacity limits at predictedCOP.")
+        result["warnings"].append("HP output projected to requested-load, condenser and source-capacity limits at predicted COP.")
     if heating_load_W < float(bundle.get("minimum_fit_load_W", 200000.)):
-        result["warnings"].append("Requested load is below the20% fitting regime; this is extrapolation.")
+        result["warnings"].append("Requested load is below the 20% fitting regime; this is extrapolation.")
     if not status_supported:
         result["warnings"].append("Input is classified outside the supported active physical regime; heat and power are returned as zero.")
     if result["hp"].get("hp_pressure_state_supported") is False:

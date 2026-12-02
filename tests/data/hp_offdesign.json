@@ -52,7 +52,7 @@
       "T_brine_out_min_C=35 below training range min 35.0001",
       "m_brine_max_kg_s=5 below training range min 5.00128",
       "sink_deltaT_K=10 below training range min 10.0032",
-      "HP output projected to requested-load, condenser and source-capacity limits at predictedCOP."
+      "HP output projected to requested-load, condenser and source-capacity limits at predicted COP."
     ],
     "model_metadata": {
       "bundle_version": "corrected_thermodynamic_reference_1.0.1",
@@ -190,7 +190,7 @@
       "hp_pressure_ratio": 3.186371093489683
     },
     "warnings": [
-      "HP output projected to requested-load, condenser and source-capacity limits at predictedCOP."
+      "HP output projected to requested-load, condenser and source-capacity limits at predicted COP."
     ],
     "model_metadata": {
       "bundle_version": "corrected_thermodynamic_reference_1.0.1",
@@ -670,8 +670,8 @@
       "T_brine_out_min_C=45 above training range max 44.9952",
       "heating_load_W=100000 below training range min 200620",
       "load_fraction_nominal=0.1 below training range min 0.20062",
-      "HP output projected to requested-load, condenser and source-capacity limits at predictedCOP.",
-      "Requested load is below the20% fitting regime; this is extrapolation."
+      "HP output projected to requested-load, condenser and source-capacity limits at predicted COP.",
+      "Requested load is below the 20% fitting regime; this is extrapolation."
     ],
     "model_metadata": {
       "bundle_version": "corrected_thermodynamic_reference_1.0.1",
@@ -952,7 +952,7 @@
       "sink_supply_minus_brine_out_min_K=65 above training range max 63.6042",
       "cond_target_minus_brine_in_K=50 above training range max 48.8451",
       "cond_target_minus_brine_out_min_K=70 above training range max 68.6042",
-      "HP output projected to requested-load, condenser and source-capacity limits at predictedCOP.",
+      "HP output projected to requested-load, condenser and source-capacity limits at predicted COP.",
       "Final temperature is outside the supported saturation-pressure range; unsupported actual pressure fields are omitted. No endpoint clipping is applied."
     ],
     "model_metadata": {

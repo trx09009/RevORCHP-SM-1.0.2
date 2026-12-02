@@ -12,6 +12,11 @@ The design surrogate sizes variable geometry. The off-design surrogates describe
 
 ## Install
 
+Use the four model files in this release together: the design ANN, the HP
+off-design model and the one- and two-stage ORC off-design models. The
+predictors support these corrected model formats. To reproduce results from
+an older format, use its original release.
+
 Tested with Python 3.12.10. From this repository directory on Windows:
 
 ```powershell

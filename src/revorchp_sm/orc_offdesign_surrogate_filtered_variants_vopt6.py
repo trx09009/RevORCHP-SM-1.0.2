@@ -27,20 +27,12 @@ import json
 from pathlib import Path
 from typing import Any
 
-import joblib
 import numpy as np
 import pandas as pd
 from .bundle_io import load_bundle, predict_model
 
 
-SMALL = 1.0e-12
 ONE_STAGE_MIN_SUPPORTED_AMBIENT_C = -11.9
-CORE_OUTPUTS = [
-    "orc_Q_in_W", "orc_Q_rej_W", "orc_P_gross_W", "orc_P_exp_el_W",
-    "orc_P_pump_el_W", "orc_P_acc_fan_W", "orc_P_other_aux_W", "orc_P_net_W",
-    "orc_m_brine_kg_s", "orc_T_brine_out_C", "orc_Q_geo_avail_W",
-    "orc_Q_geo_used_W", "orc_eta_gross", "orc_eta_net",
-]
 
 
 def add_derived_features(df: pd.DataFrame) -> pd.DataFrame:
@@ -79,142 +71,6 @@ def add_derived_features(df: pd.DataFrame) -> pd.DataFrame:
     )
     out["Q_geo_avail_est_W"] = 4180.0 * out["geo_capacity_proxy_W"]
     out["ambient_abs_C"] = out["T_amb_C"].astype(float).abs()
-
-    return out
-
-
-def inverse_y(pred: np.ndarray, spec: dict[str, Any]) -> pd.DataFrame:
-    """Undo the ``log1p`` target transform of a legacy variant model.
-
-    Parameters
-    ----------
-    pred : numpy.ndarray
-        Model output, one column per ``spec["target_columns"]``.
-    spec : dict
-        ``"target_columns"`` and optional ``"log_columns"``; ``exp(y) - 1`` is
-        applied to the log columns.
-
-    Returns
-    -------
-    pandas.DataFrame
-        Predictions with the target column names.
-    """
-    cols = spec["target_columns"]
-    arr = np.asarray(pred, dtype=float).copy()
-    if arr.ndim == 1:
-        arr = arr.reshape(1, -1)
-    log_set = set(spec.get("log_columns", []))
-
-    for j, c in enumerate(cols):
-        if c in log_set:
-            arr[:, j] = np.expm1(arr[:, j])
-
-    return pd.DataFrame(arr, columns=cols)
-
-
-def outputs_from_targets(targets: pd.DataFrame, variant: str) -> pd.DataFrame:
-    """Turn legacy variant targets into the standard ORC output columns.
-
-    Used only for bundles without ``schema_version ==
-    "corrected_orc_surrogate_v1"``; the bundles shipped in ``models/`` do not
-    use it.
-
-    Parameters
-    ----------
-    targets : pandas.DataFrame
-        Predicted targets (output of :func:`inverse_y`).
-    variant : str
-        ``"direct_power"``, ``"log_power"``, ``"efficiency_direct"`` or
-        ``"specific_power"``.
-
-    Returns
-    -------
-    pandas.DataFrame
-        The ``CORE_OUTPUTS`` columns. Heat, power and flow columns are clipped
-        at zero; ``orc_eta_gross`` and ``orc_eta_net`` are recomputed from
-        ``orc_Q_in_W``.
-
-    Raises
-    ------
-    ValueError
-        If ``variant`` is not one of the names above.
-    """
-    out = pd.DataFrame(index=targets.index)
-
-    def col(name: str, default: float = np.nan) -> np.ndarray:
-        if name in targets.columns:
-            return targets[name].astype(float).to_numpy()
-        return np.full(len(targets), default, dtype=float)
-
-    if variant in {"direct_power", "log_power"}:
-        for c in [
-            "orc_Q_in_W",
-            "orc_Q_rej_W",
-            "orc_P_gross_W",
-            "orc_P_exp_el_W",
-            "orc_P_pump_el_W",
-            "orc_P_acc_fan_W",
-            "orc_P_other_aux_W",
-            "orc_P_net_W",
-            "orc_m_brine_kg_s",
-            "orc_T_brine_out_C",
-            "orc_Q_geo_avail_W",
-            "orc_Q_geo_used_W",
-        ]:
-            out[c] = col(c)
-
-    elif variant == "efficiency_direct":
-        out["orc_Q_in_W"] = col("orc_Q_in_W")
-        out["orc_Q_rej_W"] = col("orc_Q_rej_W")
-        eta_gross = np.clip(col("orc_eta_gross"), 0.0, 0.5)
-        eta_net = np.clip(col("orc_eta_net"), -0.1, 0.5)
-        out["orc_P_gross_W"] = out["orc_Q_in_W"] * eta_gross
-        out["orc_P_net_W"] = out["orc_Q_in_W"] * eta_net
-        out["orc_P_exp_el_W"] = col("orc_P_exp_el_W")
-        out["orc_P_pump_el_W"] = col("orc_P_pump_el_W")
-        out["orc_P_acc_fan_W"] = col("orc_P_acc_fan_W")
-        out["orc_P_other_aux_W"] = col("orc_P_other_aux_W")
-        out["orc_m_brine_kg_s"] = col("orc_m_brine_kg_s")
-        out["orc_T_brine_out_C"] = col("orc_T_brine_out_C")
-        out["orc_Q_geo_avail_W"] = col("orc_Q_geo_avail_W")
-        out["orc_Q_geo_used_W"] = col("orc_Q_geo_used_W")
-
-    elif variant == "specific_power":
-        q = np.clip(col("orc_Q_in_W"), SMALL, None)
-        out["orc_Q_in_W"] = q
-        out["orc_Q_rej_W"] = q * col("orc_rej_per_Q")
-        out["orc_P_gross_W"] = q * np.clip(col("orc_gross_per_Q"), 0.0, 0.5)
-        out["orc_P_net_W"] = q * np.clip(col("orc_net_per_Q"), -0.1, 0.5)
-        out["orc_P_exp_el_W"] = out["orc_P_gross_W"]
-        out["orc_P_pump_el_W"] = q * col("orc_pump_per_Q")
-        out["orc_P_acc_fan_W"] = q * col("orc_fan_per_Q")
-        out["orc_P_other_aux_W"] = q * col("orc_aux_per_Q")
-        out["orc_m_brine_kg_s"] = col("orc_m_brine_kg_s")
-        out["orc_T_brine_out_C"] = col("orc_T_brine_out_C")
-        out["orc_Q_geo_avail_W"] = col("orc_Q_geo_avail_W")
-        out["orc_Q_geo_used_W"] = col("orc_Q_geo_used_W")
-
-    else:
-        raise ValueError(f"Unknown variant: {variant}")
-
-    for c in [
-        "orc_Q_in_W",
-        "orc_Q_rej_W",
-        "orc_P_gross_W",
-        "orc_P_exp_el_W",
-        "orc_P_pump_el_W",
-        "orc_P_acc_fan_W",
-        "orc_P_other_aux_W",
-        "orc_P_net_W",
-        "orc_m_brine_kg_s",
-        "orc_Q_geo_avail_W",
-        "orc_Q_geo_used_W",
-    ]:
-        out[c] = np.clip(out[c].astype(float), 0.0, None)
-
-    q = np.clip(out["orc_Q_in_W"].astype(float).to_numpy(), SMALL, None)
-    out["orc_eta_gross"] = out["orc_P_gross_W"].astype(float).to_numpy() / q
-    out["orc_eta_net"] = out["orc_P_net_W"].astype(float).to_numpy() / q
 
     return out
 
@@ -362,9 +218,9 @@ def enforce_operating_constraints(outputs: pd.DataFrame, inputs: pd.DataFrame,
 def predict_frames(bundle: dict[str, Any], inputs: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     """The same batch inference used by the public single-module wrapper.
 
-    For bundles with ``schema_version == "corrected_orc_surrogate_v1"``
-    (both ORC bundles shipped in ``models/``). For input validation, see
-    :func:`predict_1mw_orc_performance` for those.
+    Both ORC bundles shipped in ``models/`` use the supported
+    ``corrected_orc_surrogate_v1`` schema and declare one or two expander stages.
+    For scalar input validation, see :func:`predict_1mw_orc_performance`.
 
     A row is "active" if the bundle's ``active_classifier`` predicts so, the
     learned machine diagnostics are valid (speeds ``*_n_rpm`` > 0,
@@ -391,6 +247,11 @@ def predict_frames(bundle: dict[str, Any], inputs: pd.DataFrame) -> tuple[pd.Dat
         checks above. Read ``orc_prediction_active`` for the operating
         result and ``orc_P_net_W`` for signed net electricity.
     """
+    if not isinstance(bundle, dict) or bundle.get("schema_version") != "corrected_orc_surrogate_v1":
+        raise ValueError("Unsupported ORC bundle schema: expected 'corrected_orc_surrogate_v1'")
+    stages = bundle.get("expander_stage_count")
+    if isinstance(stages, bool) or not isinstance(stages, (int, np.integer)) or stages not in (1, 2):
+        raise ValueError("ORC bundle must declare expander_stage_count as 1 or 2")
     frame = add_derived_features(inputs).reset_index(drop=True)
     X = frame[bundle['input_columns']].to_numpy(float)
     raw = pd.DataFrame(predict_model(bundle['models']['direct_power'],X),
@@ -546,8 +407,7 @@ def predict_1mw_orc_performance(
         Available brine flow, kg/s (nominal range 3–8 for one stage, 3–10 for two
         stages). Must be > 0.
     variant : str, optional
-        For the shipped (corrected) bundles only ``None`` or
-        ``"direct_power"`` is accepted.
+        Accepted values are ``None`` and ``"direct_power"``.
 
     Returns
     -------
@@ -567,7 +427,7 @@ def predict_1mw_orc_performance(
         - ``"all_variants"``: ``{variant name: dict like "orc"}``.
         - ``"derived_inputs"``: inputs including derived features.
         - ``"model_metadata"``: model path, ``expander_stage_count`` and
-          (for corrected bundles) release version, reference hashes and
+          release version, reference hashes and
           ``nominal_design``.
         - ``"warnings"`` includes messages about extrapolation, inactive
           operation and reconstruction of rejected heat. Inactive rows have
@@ -578,7 +438,8 @@ def predict_1mw_orc_performance(
     ------
     ValueError
         If an input is not finite, ``p_brine_bar <= 0``,
-        ``m_brine_max_kg_s <= 0`` or ``T_brine_in_C < T_brine_out_min_C``.
+        ``m_brine_max_kg_s <= 0`` or ``T_brine_in_C < T_brine_out_min_C``,
+        or if the model bundle has an unsupported schema or stage count.
     KeyError
         If ``variant`` is not available in the bundle.
     FileNotFoundError
@@ -586,9 +447,8 @@ def predict_1mw_orc_performance(
 
     Notes
     -----
-    The return fields above describe the shipped ORC bundles. Legacy bundles
-    use their own variant specifications and may omit stage diagnostics and
-    the operating flag.
+    The model bundle must use the ``corrected_orc_surrogate_v1`` schema
+    and declare an ``expander_stage_count`` of 1 or 2.
     """
     resolved_model_path = Path(model_path).resolve()
     values = [T_amb_C, T_brine_in_C, p_brine_bar, T_brine_out_min_C, m_brine_max_kg_s]
@@ -598,99 +458,36 @@ def predict_1mw_orc_performance(
         raise ValueError("Invalid ORC pressure, flow or temperature boundary")
     bundle = load_bundle(resolved_model_path)
 
-    if bundle.get('schema_version') == 'corrected_orc_surrogate_v1':
-        if variant not in (None,'direct_power'):
-            raise KeyError("Only direct_power is available in this corrected release")
-        inputs = pd.DataFrame([dict(T_amb_C=float(T_amb_C),T_brine_in_C=float(T_brine_in_C),
-            p_brine_bar=float(p_brine_bar),T_brine_out_min_C=float(T_brine_out_min_C),
-            m_brine_max_kg_s=float(m_brine_max_kg_s))])
-        raw,deployed = predict_frames(bundle,inputs)
-        selected = {k:(bool(v) if isinstance(v,(bool,np.bool_)) else float(v))
-                    for k,v in deployed.iloc[0].to_dict().items()}
-        messages = domain_warnings(inputs.iloc[0],bundle.get('input_bounds_filtered',{}))
-        if int(bundle['expander_stage_count']) == 1 and T_amb_C < ONE_STAGE_MIN_SUPPORTED_AMBIENT_C:
-            messages.append(
-                f"T_amb_C={T_amb_C:.6g} °C is below the provisional supported minimum "
-                f"of {ONE_STAGE_MIN_SUPPORTED_AMBIENT_C:g} °C for one-stage ORC."
-            )
-        if not selected['orc_prediction_active']:
-            messages.append('Surrogate feasibility or physical checks indicate inactive ORC operation.')
-        for c in raw:
-            if (c.endswith('_eta_is') or c.endswith('_eta_vol')) and not (0<float(raw.iloc[0][c])<=1):
-                messages.append(f'{c} raw estimate is outside its physical interval; the reported diagnostic is bounded.')
-        if abs(float(raw.iloc[0]['orc_Q_rej_W'])-selected['orc_Q_rej_W'])>1.:
-            messages.append('Rejected heat reconstructed from heat input, pump shaft work and gross expander work.')
-        return dict(selected_variant='direct_power',orc=selected,selected=selected,
-            all_variants={'direct_power':selected},
-            derived_inputs={k:float(v)for k,v in add_derived_features(inputs).iloc[0].items()},
-            model_metadata=dict(model_path=str(resolved_model_path),release_version=bundle['release_version'],
-                expander_stage_count=int(bundle['expander_stage_count']),
-                reference_source_sha256=bundle['reference_source_sha256'],
-                reference_hardware_sha256=bundle['reference_hardware_sha256'],
-                nominal_design=bundle['nominal_design'],
-                physical_projection='source_electric_and_cycle_thermal_balance_v2'),warnings=messages)
-
-    selected_variant = variant or bundle.get("selected_variant", "direct_power")
-    if selected_variant not in bundle["models"]:
-        raise KeyError(
-            f"Variant {selected_variant!r} is not available. "
-            f"Available variants: {list(bundle['models'].keys())}"
+    if variant not in (None,'direct_power'):
+        raise KeyError("Only direct_power is available in this corrected release")
+    inputs = pd.DataFrame([dict(T_amb_C=float(T_amb_C),T_brine_in_C=float(T_brine_in_C),
+        p_brine_bar=float(p_brine_bar),T_brine_out_min_C=float(T_brine_out_min_C),
+        m_brine_max_kg_s=float(m_brine_max_kg_s))])
+    raw,deployed = predict_frames(bundle,inputs)
+    selected = {k:(bool(v) if isinstance(v,(bool,np.bool_)) else float(v))
+                for k,v in deployed.iloc[0].to_dict().items()}
+    messages = domain_warnings(inputs.iloc[0],bundle.get('input_bounds_filtered',{}))
+    if int(bundle['expander_stage_count']) == 1 and T_amb_C < ONE_STAGE_MIN_SUPPORTED_AMBIENT_C:
+        messages.append(
+            f"T_amb_C={T_amb_C:.6g} °C is below the provisional supported minimum "
+            f"of {ONE_STAGE_MIN_SUPPORTED_AMBIENT_C:g} °C for one-stage ORC."
         )
-
-    row = pd.DataFrame(
-        [
-            {
-                "T_amb_C": float(T_amb_C),
-                "T_brine_in_C": float(T_brine_in_C),
-                "p_brine_bar": float(p_brine_bar),
-                "T_brine_out_min_C": float(T_brine_out_min_C),
-                "m_brine_max_kg_s": float(m_brine_max_kg_s),
-            }
-        ]
-    )
-
-    row = add_derived_features(row)
-
-    input_columns = bundle["input_columns"]
-    X = row[input_columns].astype(float).to_numpy()
-
-    def predict_variant(name: str) -> dict[str, float]:
-        """Predict one legacy variant and return its outputs as floats."""
-        model = bundle["models"][name]
-        spec = bundle["variant_specs"][name]
-        pred_targets = inverse_y(predict_model(model,X), spec)
-        out = outputs_from_targets(pred_targets, name)
-        if bundle.get('physical_projection') == 'source_and_electric_v1':
-            out = enforce_operating_constraints(
-                out, row, cp_J_kgK=float(bundle.get('source_cp_J_kgK',4200.0)),
-                generator_efficiency=float(bundle.get('generator_efficiency',0.97)))
-        return {k: float(v) for k, v in out.iloc[0].to_dict().items()}
-
-    selected = predict_variant(selected_variant)
-    all_variants = {name: (selected if name == selected_variant else predict_variant(name))
-                    for name in bundle["models"].keys()}
-
-    return {
-        "selected_variant": selected_variant,
-        "model_metadata": {
-            "model_path": str(resolved_model_path),
-            "expander_stage_count": (
-                None
-                if bundle.get("expander_stage_count") is None
-                else int(bundle["expander_stage_count"])
-            ),
-            "physical_projection": bundle.get('physical_projection'),
-        },
-        "orc": selected,
-        "selected": selected,
-        "all_variants": all_variants,
-        "derived_inputs": {
-            k: float(row.iloc[0][k])
-            for k in input_columns
-            if k in row.columns
-        },
-        "warnings": domain_warnings(row.iloc[0], bundle.get("input_bounds_filtered", {})),
-    }
+    if not selected['orc_prediction_active']:
+        messages.append('Surrogate feasibility or physical checks indicate inactive ORC operation.')
+    for c in raw:
+        if (c.endswith('_eta_is') or c.endswith('_eta_vol')) and not (0<float(raw.iloc[0][c])<=1):
+            messages.append(f'{c} raw estimate is outside its physical interval; the reported diagnostic is bounded.')
+    if abs(float(raw.iloc[0]['orc_Q_rej_W'])-selected['orc_Q_rej_W'])>1.:
+        messages.append('Rejected heat reconstructed from heat input, pump shaft work and gross expander work.')
+    return dict(selected_variant='direct_power',orc=selected,selected=selected,
+        all_variants={'direct_power':selected},
+        derived_inputs={k:float(v)for k,v in add_derived_features(inputs).iloc[0].items()},
+        model_metadata=dict(model_path=str(resolved_model_path),release_version=bundle['release_version'],
+            expander_stage_count=int(bundle['expander_stage_count']),
+            reference_source_sha256=bundle['reference_source_sha256'],
+            reference_hardware_sha256=bundle['reference_hardware_sha256'],
+            nominal_design=bundle['nominal_design'],
+            physical_projection='source_electric_and_cycle_thermal_balance_v2'),warnings=messages)
 
 
 def predict_orc_performance_for_design(
@@ -778,7 +575,7 @@ def predict_orc_performance_for_design(
         variant=variant,
     )
     bundle_stage_count = result["model_metadata"]["expander_stage_count"]
-    if bundle_stage_count is not None and int(bundle_stage_count) != int(selection["stage_count"]):
+    if bundle_stage_count != selection["stage_count"]:
         raise ValueError(
             f"Selected model declares {bundle_stage_count} expander stage(s), but "
             f"the design requires {selection['stage_count']}."
@@ -786,15 +583,8 @@ def predict_orc_performance_for_design(
     result["expander_selection"] = {
         **selection,
         "selected_model_path": result["model_metadata"]["model_path"],
-        "model_metadata_stage_count": (
-            None if bundle_stage_count is None else int(bundle_stage_count)
-        ),
+        "model_metadata_stage_count": bundle_stage_count,
     }
-    if bundle_stage_count is None and selection["stage_count"] == 1:
-        result["warnings"].append(
-            "The selected legacy one-stage model has no stage metadata; it is "
-            "accepted as the existing single-stage surrogate."
-        )
     return result
 
 
