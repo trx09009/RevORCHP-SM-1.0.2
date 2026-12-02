@@ -79,6 +79,12 @@ Temperatures are °C, pressures are absolute bar, heat/power are W in the Python
 - **orc_one_stage**: `T_amb_C` -11.9–34.8, `T_brine_in_C` 95–115, `p_brine_bar` 12–24, `T_brine_out_min_C` 60–75, `m_brine_max_kg_s` 3–8.
 - **orc_two_stage**: `T_amb_C` -15.2–34.8, `T_brine_in_C` 95–115, `p_brine_bar` 12–24, `T_brine_out_min_C` 60–75, `m_brine_max_kg_s` 3–10.
 
+The one-stage ORC has a provisional lower ambient limit of −11.9 °C. At colder
+temperatures the predictor uses the supplied value and adds a message to
+`warnings`. The one-stage bundle records −15.2 °C as its lower training bound,
+so inputs below −15.2 °C also receive the existing training-range warning.
+For two-stage ORC, the lower ambient limit is −15.2 °C.
+
 ## Fresh reserved-test accuracy
 
 Model selection used training/validation data only. Design experts retain the selected training-only fits; HP and ORC models are subsequently refitted on training+validation. Each task has 500 newly sampled test inputs frozen before label generation. HP scores cover physical requests at or above 20% nominal load, including capacity shortages. ORC scores include all physical active fresh test cases, including low or negative net power. Stress cases are separate. No cases were removed according to prediction error.
