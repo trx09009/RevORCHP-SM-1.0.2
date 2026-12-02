@@ -157,6 +157,7 @@ class DesignANNModule:
         self.nominal_flow = float(self.bundle["nominal_module_brine_flow_kg_s"])
         self.hp_drop = float(self.bundle["hp_brine_inlet_drop_K"])
         self.hp_out_min = float(self.bundle["hp_brine_out_min_C"])
+        self.hp_evap_approach_K = float(self.bundle.get("hp_evap_approach_K", 5.0))
         self.constants = dict(self.bundle["constants"])
 
     def build_features(self, base: pd.DataFrame) -> pd.DataFrame:
@@ -283,7 +284,9 @@ class DesignANNModule:
         source heat (``hp_Q_cond_W - hp_W_comp_W``) exceeds what the nominal
         brine flow can give between the HP inlet and ``hp_out_min``; the HP
         brine outlet temperature is found by bisection on the brine enthalpy
-        table. ORC side: the extensive ORC outputs are scaled by the same kind
+        table. The evaporation temperature is the calculated brine outlet
+        temperature minus the bundle's ``hp_evap_approach_K`` (default 5 K).
+        ORC side: the extensive ORC outputs are scaled by the same kind
         of source-capacity factor, and net power, rejected heat and
         efficiencies are recomputed from the balances. Returns the bundle's
         ``report_output_columns``.
@@ -318,7 +321,7 @@ class DesignANNModule:
             low = brine_enthalpy(table, pressure, mid) < goal
             lo, hi = np.where(low, mid, lo), np.where(low, hi, mid)
         out["hp_T_brine_out_C"] = (lo+hi)/2
-        out["hp_T_evap_C"] = out.hp_T_brine_out_C-5.
+        out["hp_T_evap_C"] = out.hp_T_brine_out_C - self.hp_evap_approach_K
         approx = self.bundle["saturation_pressure_approximation"]
         out["hp_p_evap_bar"] = saturation_pressure(approx, out.hp_T_evap_C)
         out["hp_p_cond_bar"] = saturation_pressure(approx, out.hp_T_cond_C)
@@ -380,6 +383,9 @@ class DesignANNModule:
             - ``orc_expander_stage_count``, ``orc_design_pressure_ratio``,
               ``orc_V_s_exp_stage1_m3rev``, ``orc_V_s_exp_stage2_m3rev``
             - ``common_hex_area_req_m2``, ``acc_area_req_m2``
+            - ``acc_margin``: predicted ratio of available to required
+              air-cooled condenser area for one module at design. A value
+              of 1.20 means 20% spare area relative to the requirement.
             - ``*_residual_W``: balance residuals (round-off around zero)
 
         Raises

@@ -316,7 +316,8 @@ def enforce_operating_constraints(out: dict[str, Any], *, heating_load_W: float,
                                   T_brine_out_min_C: float, m_brine_max_kg_s: float,
                                   cp_J_kgK: float = 4200.0, full_available_flow: bool = False,
                                   UA_common_W_K: float | None = None, sink_deltaT_K: float | None = None,
-                                  sink_approach_K: float = 5.0) -> dict[str, Any]:
+                                  sink_approach_K: float = 5.0,
+                                  hp_evap_approach_K: float = 5.0) -> dict[str, Any]:
     """Project onto the existing constant-cp source envelope at predicted COP.
 
     The projection retains the unprojected source heat as a diagnostic.
@@ -333,7 +334,7 @@ def enforce_operating_constraints(out: dict[str, Any], *, heating_load_W: float,
       ``UA_common_W_K`` and ``sink_deltaT_K`` are given).
 
     The brine outlet temperature then follows from a constant-cp balance, and
-    ``hp_T_evap_C`` is set to the brine outlet temperature minus 5 K.
+    ``hp_T_evap_C`` is the brine outlet temperature minus ``hp_evap_approach_K``.
 
     Parameters
     ----------
@@ -359,6 +360,8 @@ def enforce_operating_constraints(out: dict[str, Any], *, heating_load_W: float,
         Sink supply minus return temperature, K.
     sink_approach_K : float, optional
         Condensation minus sink supply temperature, K. Default 5.
+    hp_evap_approach_K : float, optional
+        Brine outlet minus refrigerant evaporation temperature, K. Default 5.
 
     Returns
     -------
@@ -397,13 +400,11 @@ def enforce_operating_constraints(out: dict[str, Any], *, heating_load_W: float,
         mass = float(m_brine_max_kg_s)
     out["hp_m_brine_kg_s"] = mass
     out["hp_T_brine_out_C"] = T_brine_in_C - source / (cp_J_kgK * mass) if mass > 0 else T_brine_in_C
-    if "hp_T_evap_C" in out:
-        out["hp_T_evap_C"] = out["hp_T_brine_out_C"] - 5.0
     out["hp_unmet_load_W"] = max(heating_load_W - q, 0.0)
     out["hp_load_coverage_frac"] = q / heating_load_W if heating_load_W > 0 else 0.0
     out["hp_source_capacity_limit_W"] = capacity
     if np.isfinite(hx_limit): out["hp_condenser_capacity_limit_W"] = hx_limit
-    out["hp_T_evap_C"] = out["hp_T_brine_out_C"] - 5.0
+    out["hp_T_evap_C"] = out["hp_T_brine_out_C"] - hp_evap_approach_K
     out["hp_energy_balance_residual_W"] = q - source - w
     return out
 
@@ -598,7 +599,8 @@ def predict_1mw_hp_performance(
             cp_J_kgK=float(bundle.get("source_cp_J_kgK", 4200.0)),
             full_available_flow=bundle.get("source_flow_policy") == "full_available",
             UA_common_W_K=bundle.get("reference_hardware", {}).get("UA_common_W_K"),
-            sink_deltaT_K=sink_deltaT_K, sink_approach_K=float(bundle.get("sink_approach_K", 5.)))
+            sink_deltaT_K=sink_deltaT_K, sink_approach_K=float(bundle.get("sink_approach_K", 5.)),
+            hp_evap_approach_K=float(bundle.get("hp_evap_approach_K", 5.0)))
         out["hp_physical_status_supported"] = status_supported
         return reconcile_pressures(out, bundle, T_brine_in_C=T_brine_in_C,
                                    temperature_lift_K=temperature_lift_K)

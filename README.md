@@ -52,7 +52,17 @@ python reversible_design_ann_vopt6_wrapper.py orc --total-brine-flow-kg-s 20 --T
 
 The temperature mapping is `T_brine_in_HP_C = T_brine_in_ANN_C - 40`. The design module always sizes 10 kg/s; the equal split of actual plant flow is reported separately. The HP design minimum brine outlet is 45°C. Design topology uses a strict rule: pressure ratio > 8 selects two stages; ratio ≤ 8 selects one stage.
 
+The per-module design output `acc_margin` estimates the ratio of available
+air-cooled condenser area to required area at the design point. The ratio is
+dimensionless. A value of 1.20 means 20% spare area relative to the requirement.
+A value below 1 indicates an area shortfall.
+
 ## HP off-design command
+
+In design and off-design, HP evaporation temperature equals the calculated
+brine outlet temperature minus the offset stored under `hp_evap_approach_K`
+in the corresponding model file. The predictors use 5 K when that field is
+absent. The condenser approach is a separate setting.
 
 ```powershell
 python hp_offdesign_surrogate_1mw_filtered_variants_vopt6.py --model models/hp_synthetic_year_surrogate_1mw_filtered_variants_vopt6_hp55_75_out35_45_sourcebalanced.joblib --T-brine-in-c 65 --p-brine-bar 18 --T-brine-out-min-c 45 --m-brine-max-kg-s 10 --heating-load-mw 0.8 --temperature-lift-K 25 --sink-deltaT-K 15 --selected-only
