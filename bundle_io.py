@@ -1,27 +1,8 @@
-"""Small, stat-aware cache for repeated local prediction calls."""
-from functools import lru_cache
+"""Keep the original repository imports using the package's shared cache."""
+
+import sys
 from pathlib import Path
-import joblib
-from threadpoolctl import threadpool_limits
 
+sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 
-@lru_cache(maxsize=4)
-def _load(path: str, modified_ns: int, size: int):
-    return joblib.load(path)
-
-
-def load_bundle(path):
-    resolved = Path(path).resolve()
-    info = resolved.stat()
-    return _load(str(resolved), info.st_mtime_ns, info.st_size)
-
-
-def clear_bundle_cache():
-    _load.cache_clear()
-
-
-def predict_model(model, inputs):
-    # Tiny per-module calls benefit from one native worker; avoid OpenMP startup
-    # overhead for each target of a multioutput boosted model.
-    with threadpool_limits(limits=1):
-        return model.predict(inputs)
+from revorchp_sm.bundle_io import clear_bundle_cache, load_bundle, predict_model  # noqa: E402,F401
