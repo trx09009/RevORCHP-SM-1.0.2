@@ -382,6 +382,9 @@ class DesignANNModule:
               ``orc_Q_rej_W``, ``orc_eta_net``
             - ``orc_expander_stage_count``, ``orc_design_pressure_ratio``,
               ``orc_V_s_exp_stage1_m3rev``, ``orc_V_s_exp_stage2_m3rev``
+            - ``orc_expander_fallback_probability``: legacy field fixed at
+              0.0. The current design predictor estimates stage displacement
+              directly. Callers should ignore this field.
             - ``common_hex_area_req_m2``, ``acc_area_req_m2``
             - ``acc_margin``: predicted ratio of available to required
               air-cooled condenser area for one module at design. A value

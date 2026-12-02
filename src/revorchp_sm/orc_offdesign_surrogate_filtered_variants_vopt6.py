@@ -386,7 +386,10 @@ def predict_frames(bundle: dict[str, Any], inputs: pd.DataFrame) -> tuple[pd.Dat
     deployed : pandas.DataFrame
         Output of :func:`enforce_operating_constraints`, plus
         ``orc_prediction_active`` (bool), ``orc_machine_diagnostics_valid``
-        (bool) and ``orc_active_probability``.
+        (bool) and ``orc_active_probability``. Both shipped classifiers
+        report probability 1.0, including for points rejected by the
+        checks above. Read ``orc_prediction_active`` for the operating
+        result and ``orc_P_net_W`` for signed net electricity.
     """
     frame = add_derived_features(inputs).reset_index(drop=True)
     X = frame[bundle['input_columns']].to_numpy(float)

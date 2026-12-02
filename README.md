@@ -38,6 +38,10 @@ Import the predictors from `revorchp_sm`. Use `revorchp_sm.bundled_model_path(fi
 
 ## Design commands
 
+The design result retains `orc_expander_fallback_probability` for compatibility
+with older callers. Its value is always 0.0. The current model predicts the
+displacement of each expander stage directly. TANGO should ignore this field.
+
 HP priority for two nominal 10 kg/s modules:
 
 ```powershell
@@ -80,6 +84,46 @@ Use `--design-expander-stage-count 2` with the two-stage nominal hardware. Alter
 
 The one-stage off-design dataset covers 3–8 kg/s of actual brine flow through the fixed 10 kg/s nominal hardware. Operation at nominal 10 kg/s is outside this surrogate's validated flow domain. The two-stage off-design dataset covers 3–10 kg/s. Nominal analytical verification and surrogate operating-domain validation are separate checks.
 
+## Requested operating mode
+
+TANGO selects the operating mode for each module and time step. Use
+`predict_operating_point` with the inputs for that mode. A direct HP or ORC
+call returns the same model output as the wrapper's `prediction` field.
+
+```python
+from revorchp_sm.api import predict_operating_point
+
+hp = predict_operating_point(
+    "HP", heating_load_W=800_000, T_brine_in_C=65, p_brine_bar=18,
+    T_brine_out_min_C=45, m_brine_max_kg_s=10, temperature_lift_K=25,
+    sink_deltaT_K=15,
+)
+orc = predict_operating_point(
+    "ORC", design_expander_stage_count=2, T_amb_C=9.7, T_brine_in_C=105,
+    p_brine_bar=18, T_brine_out_min_C=70, m_brine_max_kg_s=8,
+)
+off = predict_operating_point("OFF", heating_load_W=300_000)
+```
+
+| Requested mode | Useful heat delivered | Net electrical power (positive for export) | Unmet heat |
+| --- | --- | --- | --- |
+| HP | HP heat delivered | Negative compressor electricity | HP load shortfall |
+| ORC | 0 W | Signed ORC net electrical power | Supplied heating load |
+| OFF | 0 W | 0 W | Supplied heating load |
+
+These quantities are returned in W as `delivered_heat_W`, `net_electric_power_W`
+and `unmet_heat_W`. HP requires `heating_load_W`. In ORC and OFF, an omitted
+load gives `unmet_heat_W=None`. TANGO handles backup dispatch.
+
+In HP and ORC, the native result includes `prediction["warnings"]` and the
+brine outlet temperature under `prediction["hp"]["hp_T_brine_out_C"]` or
+`prediction["orc"]["orc_T_brine_out_C"]`. For ORC, supply the installed
+stage count or design pressures and read `prediction["orc"]["orc_prediction_active"]`
+for the operating result. Both released classifiers return
+`orc_active_probability=1.0` even when the operating checks return inactive.
+Read net electrical power separately to determine import or export. OFF skips
+both predictors and returns `prediction=None`.
+
 ## Operating domain and units
 
 Temperatures are °C, pressures are absolute bar, heat/power are W in the Python API, mass flow is kg/s, displacement is m³/rev, areas are m², and temperature differences are K. Command options ending in `mw` use MW. Input ordering and bounds are embedded in every bundle. Warnings identify marginal extrapolation; rectangular input bounds do not establish manufacturer map validity for every possible joint condition.
@@ -116,6 +160,7 @@ These scores measure agreement with the corrected thermodynamic simulator. Numer
 - `requirements.txt`
 - `pyproject.toml`
 - `src/revorchp_sm/__init__.py`
+- `src/revorchp_sm/api.py`
 - `src/revorchp_sm/bundle_io.py`
 - `src/revorchp_sm/design_ann_vopt6_predictor.py`
 - `src/revorchp_sm/reversible_design_ann_vopt6_wrapper.py`
