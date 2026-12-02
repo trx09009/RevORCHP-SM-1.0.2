@@ -1,7 +1,9 @@
-"""Single-point off-design operation for the mode requested by a caller."""
+"""Single-point and batch off-design predictions for caller-selected modes."""
 
 from math import isfinite
 from typing import Any, Literal
+
+import pandas as pd
 
 from . import bundled_model_path
 from .hp_offdesign_surrogate_1mw_filtered_variants_vopt6 import predict_1mw_hp_performance
@@ -68,3 +70,43 @@ def predict_operating_point(
         "unmet_heat_W": unmet_heat_W,
         "prediction": prediction,
     }
+
+
+def predict_batch(hourly_inputs: list[dict[str, Any]] | pd.DataFrame) -> list[dict[str, Any]]:
+    """Evaluate one module for each row, in the supplied order.
+
+    Each row supplies the keyword arguments to `predict_operating_point`,
+    including `requested_mode`. A DataFrame uses the same names as columns.
+    Leave unused cells blank. Missing cells are treated as omitted arguments.
+    Use dictionaries when an explicit None must be passed to a predictor.
+
+    An empty batch returns an empty list. On an invalid row, the single-point
+    exception propagates with its zero-based batch position in a note.
+    """
+    is_table = isinstance(hourly_inputs, pd.DataFrame)
+    if is_table:
+        if not hourly_inputs.columns.is_unique:
+            raise ValueError("hourly_inputs must have unique column names")
+        if len(hourly_inputs) and "requested_mode" not in hourly_inputs.columns:
+            raise TypeError("predict_batch row 0 requires a requested_mode column")
+        rows = hourly_inputs.to_dict(orient="records")
+    elif isinstance(hourly_inputs, list):
+        rows = hourly_inputs
+    else:
+        raise TypeError("hourly_inputs must be a list of dictionaries or a pandas DataFrame")
+
+    results = []
+    for position, row in enumerate(rows):
+        try:
+            if not isinstance(row, dict):
+                raise TypeError("Each hourly input must be a dictionary")
+            if is_table:
+                row = {
+                    key: value for key, value in row.items()
+                    if not (pd.api.types.is_scalar(value) and pd.isna(value))
+                }
+            results.append(predict_operating_point(**row))
+        except Exception as exc:
+            exc.add_note(f"predict_batch row {position} (zero-based)")
+            raise
+    return results

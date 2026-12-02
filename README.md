@@ -129,6 +129,39 @@ for the operating result. Both released classifiers return
 Read net electrical power separately to determine import or export. OFF skips
 both predictors and returns `prediction=None`.
 
+## Hourly batch predictions
+
+`predict_batch(hourly_inputs)` evaluates one operating point per row and
+returns a list in input order. Each result has the same fields, units and
+warnings as the corresponding `predict_operating_point` call. TANGO sets
+`requested_mode` for each row and can mix HP, ORC and OFF in one call.
+
+```python
+from revorchp_sm.api import predict_batch
+
+hours = [
+    dict(requested_mode="HP", heating_load_W=800_000, T_brine_in_C=65,
+         p_brine_bar=18, T_brine_out_min_C=45, m_brine_max_kg_s=10,
+         temperature_lift_K=25, sink_deltaT_K=15),
+    dict(requested_mode="ORC", design_expander_stage_count=1, T_amb_C=9.7,
+         T_brine_in_C=105, p_brine_bar=18, T_brine_out_min_C=70,
+         m_brine_max_kg_s=8),
+    dict(requested_mode="OFF", heating_load_W=300_000),
+]
+results = predict_batch(hours)
+assert results[2]["unmet_heat_W"] == 300_000
+```
+
+A pandas DataFrame with these column names also works, e.g.
+`predict_batch(pd.DataFrame(hours))` after `import pandas as pd`.
+Supply the inputs for each row's mode and leave unused cells blank.
+Blank cells are treated as omitted arguments, so optional inputs take
+their usual defaults. Use dictionary rows to pass an explicit `None`.
+Results follow row position even with a custom or repeated index.
+An empty batch returns `[]`. A row that raises an exception stops the
+call and the traceback identifies its zero-based position. Operating
+warnings are returned with the corresponding prediction.
+
 ## Operating domain and units
 
 Temperatures are °C, pressures are absolute bar, heat/power are W in the Python API, mass flow is kg/s, displacement is m³/rev, areas are m², and temperature differences are K. Command options ending in `mw` use MW. Input ordering and bounds are embedded in every bundle. Warnings identify marginal extrapolation; rectangular input bounds do not establish manufacturer map validity for every possible joint condition.
