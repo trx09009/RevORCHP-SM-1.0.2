@@ -1,0 +1,429 @@
+{
+  "format": "revorchp-sm-portable-v1",
+  "reference_sha256": "9ddec8c2244695fad6c5593b603b3a241e64ce9466e0cd036e98eaeebfa4b3c0",
+  "bundle": {
+    "input_columns": [
+      "T_brine_in_C",
+      "p_brine_bar",
+      "T_brine_out_min_C",
+      "m_brine_max_kg_s",
+      "heating_load_W",
+      "temperature_lift_K",
+      "sink_deltaT_K",
+      "T_sink_supply_C",
+      "T_sink_return_C",
+      "T_cond_HP_target_C",
+      "load_fraction_nominal",
+      "source_deltaT_available_K",
+      "geo_capacity_proxy_W",
+      "sink_supply_minus_brine_out_min_K",
+      "cond_target_minus_brine_in_K",
+      "cond_target_minus_brine_out_min_K",
+      "sink_deltaT_over_source_deltaT"
+    ],
+    "base_input_columns": [
+      "T_brine_in_C",
+      "p_brine_bar",
+      "T_brine_out_min_C",
+      "m_brine_max_kg_s",
+      "heating_load_W",
+      "temperature_lift_K",
+      "sink_deltaT_K"
+    ],
+    "q_output_columns": [
+      "hp_Q_delivered_W",
+      "hp_Q_source_W"
+    ],
+    "q_model": {
+      "$estimator": "tanh_mlp",
+      "parameters": {
+        "weights": [
+          {
+            "$array": "model/q_model/weights/0"
+          },
+          {
+            "$array": "model/q_model/weights/1"
+          },
+          {
+            "$array": "model/q_model/weights/2"
+          }
+        ],
+        "biases": [
+          {
+            "$array": "model/q_model/biases/0"
+          },
+          {
+            "$array": "model/q_model/biases/1"
+          },
+          {
+            "$array": "model/q_model/biases/2"
+          }
+        ],
+        "input_scaler": {
+          "$estimator": "standard_scaler",
+          "parameters": {
+            "mean": {
+              "$array": "model/q_model/input_scaler/mean"
+            },
+            "scale": {
+              "$array": "model/q_model/input_scaler/scale"
+            }
+          }
+        },
+        "output_scaler": {
+          "$estimator": "standard_scaler",
+          "parameters": {
+            "mean": {
+              "$array": "model/q_model/output_scaler/mean"
+            },
+            "scale": {
+              "$array": "model/q_model/output_scaler/scale"
+            }
+          }
+        },
+        "vector_output": false
+      }
+    },
+    "variant_models": {
+      "inverse_cop": {
+        "$estimator": "tanh_mlp",
+        "parameters": {
+          "weights": [
+            {
+              "$array": "model/variant_models/inverse_cop/weights/0"
+            },
+            {
+              "$array": "model/variant_models/inverse_cop/weights/1"
+            },
+            {
+              "$array": "model/variant_models/inverse_cop/weights/2"
+            }
+          ],
+          "biases": [
+            {
+              "$array": "model/variant_models/inverse_cop/biases/0"
+            },
+            {
+              "$array": "model/variant_models/inverse_cop/biases/1"
+            },
+            {
+              "$array": "model/variant_models/inverse_cop/biases/2"
+            }
+          ],
+          "input_scaler": {
+            "$estimator": "standard_scaler",
+            "parameters": {
+              "mean": {
+                "$array": "model/variant_models/inverse_cop/input_scaler/mean"
+              },
+              "scale": {
+                "$array": "model/variant_models/inverse_cop/input_scaler/scale"
+              }
+            }
+          },
+          "output_scaler": {
+            "$estimator": "standard_scaler",
+            "parameters": {
+              "mean": {
+                "$array": "model/variant_models/inverse_cop/output_scaler/mean"
+              },
+              "scale": {
+                "$array": "model/variant_models/inverse_cop/output_scaler/scale"
+              }
+            }
+          },
+          "vector_output": true
+        }
+      },
+      "direct_w": {
+        "$estimator": "tanh_mlp",
+        "parameters": {
+          "weights": [
+            {
+              "$array": "model/variant_models/direct_w/weights/0"
+            },
+            {
+              "$array": "model/variant_models/direct_w/weights/1"
+            },
+            {
+              "$array": "model/variant_models/direct_w/weights/2"
+            }
+          ],
+          "biases": [
+            {
+              "$array": "model/variant_models/direct_w/biases/0"
+            },
+            {
+              "$array": "model/variant_models/direct_w/biases/1"
+            },
+            {
+              "$array": "model/variant_models/direct_w/biases/2"
+            }
+          ],
+          "input_scaler": {
+            "$estimator": "standard_scaler",
+            "parameters": {
+              "mean": {
+                "$array": "model/variant_models/direct_w/input_scaler/mean"
+              },
+              "scale": {
+                "$array": "model/variant_models/direct_w/input_scaler/scale"
+              }
+            }
+          },
+          "output_scaler": {
+            "$estimator": "standard_scaler",
+            "parameters": {
+              "mean": {
+                "$array": "model/variant_models/direct_w/output_scaler/mean"
+              },
+              "scale": {
+                "$array": "model/variant_models/direct_w/output_scaler/scale"
+              }
+            }
+          },
+          "vector_output": true
+        }
+      },
+      "pressure_hybrid": {
+        "$estimator": "tanh_mlp",
+        "parameters": {
+          "weights": [
+            {
+              "$array": "model/variant_models/pressure_hybrid/weights/0"
+            },
+            {
+              "$array": "model/variant_models/pressure_hybrid/weights/1"
+            },
+            {
+              "$array": "model/variant_models/pressure_hybrid/weights/2"
+            }
+          ],
+          "biases": [
+            {
+              "$array": "model/variant_models/pressure_hybrid/biases/0"
+            },
+            {
+              "$array": "model/variant_models/pressure_hybrid/biases/1"
+            },
+            {
+              "$array": "model/variant_models/pressure_hybrid/biases/2"
+            }
+          ],
+          "input_scaler": {
+            "$estimator": "standard_scaler",
+            "parameters": {
+              "mean": {
+                "$array": "model/variant_models/pressure_hybrid/input_scaler/mean"
+              },
+              "scale": {
+                "$array": "model/variant_models/pressure_hybrid/input_scaler/scale"
+              }
+            }
+          },
+          "output_scaler": {
+            "$estimator": "standard_scaler",
+            "parameters": {
+              "mean": {
+                "$array": "model/variant_models/pressure_hybrid/output_scaler/mean"
+              },
+              "scale": {
+                "$array": "model/variant_models/pressure_hybrid/output_scaler/scale"
+              }
+            }
+          },
+          "vector_output": false
+        }
+      }
+    },
+    "variant_configs": {
+      "inverse_cop": {
+        "cols": [
+          "hp_inverse_COP"
+        ],
+        "log_cols": [
+          "hp_inverse_COP"
+        ]
+      },
+      "direct_w": {
+        "cols": [
+          "hp_W_comp_W"
+        ],
+        "log_cols": [
+          "hp_W_comp_W"
+        ]
+      },
+      "pressure_hybrid": {
+        "cols": [
+          "hp_p_cond_bar",
+          "hp_p_evap_bar",
+          "hp_W_is_proxy_W",
+          "hp_eta_is"
+        ],
+        "log_cols": [
+          "hp_p_cond_bar",
+          "hp_p_evap_bar",
+          "hp_W_is_proxy_W"
+        ]
+      }
+    },
+    "selected_variant": "inverse_cop",
+    "source_flow_policy": "full_available",
+    "source_cp_J_kgK": 4200.0,
+    "cp_proxy_J_kgK": 4180.0,
+    "nominal_load_W": 1000000.0,
+    "minimum_fit_load_W": 200000.0,
+    "sink_approach_K": 5.0,
+    "reference_hardware": {
+      "UA_common_W_K": 80471.895621705,
+      "UA_acc_W_K": 147973.79942255377,
+      "V_s_comp_m3rev": 0.010340617134042126,
+      "V_s_exp_m3rev": 0.0030303592379010477,
+      "V_s_exp_stage1_m3rev": 0.0030303592379010477
+    },
+    "bundle_version": "corrected_thermodynamic_reference_1.0.1",
+    "created_by": "pipeline/train_hp_surrogate.py",
+    "reference_source_sha256": "3c3d76d0f5a3b1f575921941f6bfb68709ae590c41d2aa02a4bf1557ea661515",
+    "reference_hardware_sha256": "8301ba33449fc1ce8d58c3ed372b084f592d6cb5c4bf94f087f76a44c53c8099",
+    "reference_geometry": {
+      "hardware": {
+        "UA_common_W_K": 80471.895621705,
+        "UA_acc_W_K": 147973.79942255377,
+        "V_s_comp_m3rev": 0.010340617134042126,
+        "V_s_exp_m3rev": 0.0030303592379010477,
+        "V_s_exp_stage1_m3rev": 0.0030303592379010477
+      },
+      "params": {
+        "pinch_K": 5.0,
+        "acc_approach_K": 10.0,
+        "fluid": "R1234ze(E)",
+        "orc_expander": {
+          "design_pressure_ratio": 6.46423384953383,
+          "stage_count": 1,
+          "BVR_geometry_overall": 3.1,
+          "BVR_geometry_stage": 3.1,
+          "V_s_exp_stage1_m3rev": 0.0030303592379010477,
+          "V_s_exp_stage2_m3rev": null,
+          "dual_stage_threshold": 8.0,
+          "pressure_ratio_split_rule": "equal logarithmic pressure split without reheat",
+          "volume_sizing_rule": "independent physical 1500-rpm root at each actual stage inlet",
+          "design_speed_rpm": 1500.0
+        }
+      }
+    },
+    "training_dataset_sha256": "b155bee41d69a9722f6080b5b37fa73e90b6cc6e2e5022b2084c266b8bbab38c",
+    "input_bounds_filtered": {
+      "T_brine_in_C": {
+        "min": 55.001562261809696,
+        "max": 74.98790803606282
+      },
+      "p_brine_bar": {
+        "min": 12.001886949750322,
+        "max": 23.99978922082835
+      },
+      "T_brine_out_min_C": {
+        "min": 35.00012690040791,
+        "max": 44.99520343578763
+      },
+      "m_brine_max_kg_s": {
+        "min": 5.00128261321663,
+        "max": 11.99821731905189
+      },
+      "heating_load_W": {
+        "min": 200619.5891847181,
+        "max": 999882.067724222
+      },
+      "temperature_lift_K": {
+        "min": 0.9682243697391186,
+        "max": 43.84509868761869
+      },
+      "sink_deltaT_K": {
+        "min": 10.003249938497763,
+        "max": 24.99510339852953
+      },
+      "T_sink_supply_C": {
+        "min": 75.02641206914835,
+        "max": 99.99545374798234
+      },
+      "T_sink_return_C": {
+        "min": 50.39049108193227,
+        "max": 89.54207100654878
+      },
+      "T_cond_HP_target_C": {
+        "min": 80.02641206914835,
+        "max": 104.99545374798234
+      },
+      "load_fraction_nominal": {
+        "min": 0.2006195891847181,
+        "max": 0.999882067724222
+      },
+      "source_deltaT_available_K": {
+        "min": 11.044594262503487,
+        "max": 39.33208116762664
+      },
+      "geo_capacity_proxy_W": {
+        "min": 258270.9804004976,
+        "max": 1840816.726159799
+      },
+      "sink_supply_minus_brine_out_min_K": {
+        "min": 31.064083413074627,
+        "max": 63.604210307720095
+      },
+      "cond_target_minus_brine_in_K": {
+        "min": 5.968224369739119,
+        "max": 48.84509868761869
+      },
+      "cond_target_minus_brine_out_min_K": {
+        "min": 36.06408341307463,
+        "max": 68.6042103077201
+      },
+      "sink_deltaT_over_source_deltaT": {
+        "min": 0.27444089711065983,
+        "max": 2.081150274758188
+      }
+    },
+    "training": {
+      "selected_config": {
+        "name": "mlp64_tanh",
+        "q": "mlp_tanh",
+        "heads": "mlp_tanh"
+      },
+      "train_rows": 1012,
+      "validation_rows": 251,
+      "final_fitted_rows": 1263,
+      "test_rows": 500,
+      "test_fitted": false,
+      "minimum_load_W": 200000.0,
+      "all_capacity_shortages_included": true,
+      "physical_failures_in_all_raw_data": 0,
+      "classifier_note": "All2023 corrected requests have physical active solutions; no inactive classifier was fitted. Marginal and low-load extrapolation warnings remain explicit.",
+      "q_outputs": [
+        "hp_Q_delivered_W",
+        "hp_Q_source_W"
+      ],
+      "pressure_hybrid_note": "Actual flow-dependent eta_is is learned as a fourth pressure head target; no old pressure-only eta polynomial or shortage auxiliary branch is reused."
+    },
+    "saturation_pressure_table": {
+      "temperature_C": {
+        "$array": "model/saturation_pressure_table/temperature_C"
+      },
+      "pressure_bar": {
+        "$array": "model/saturation_pressure_table/pressure_bar"
+      },
+      "fluid": "R1234ze(E)",
+      "method": "piecewise_linear_saturation_pressure",
+      "validation": {
+        "independent_temperature_count": 1012,
+        "maximum_absolute_pressure_error_bar": 1.115284803177019e-06,
+        "maximum_relative_pressure_error": 1.2374121260982918e-07,
+        "random_seed": 7132026,
+        "temperature_range_C": [
+          -20.0,
+          108.0
+        ],
+        "maximum_documented_condenser_temperature_C": 105.0,
+        "outside_range_policy": "No endpoint clipping; unsupported actual pressure fields omitted with explicit warning."
+      }
+    }
+  }
+}

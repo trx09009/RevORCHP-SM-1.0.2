@@ -41,6 +41,48 @@ pip install .
 
 Import the predictors from `revorchp_sm`. Use `revorchp_sm.bundled_model_path(filename)` to get a model path for a predictor that takes one. Use the exact pins in `requirements.txt` when reproducing the reference environment.
 
+## Portable installation for TANGO
+
+From the repository root, install the portable build in a fresh environment:
+
+```bash
+pip install ./portable
+```
+
+This build runs the 1.0.2 design model, heat pump and both ORC stage
+configurations without scikit-learn or joblib. It uses NumPy for the neural
+networks and ONNX Runtime on the CPU for the one-stage ORC. Both backends
+use the same feature calculations, engineering constraints and output units.
+
+Select `backend="portable"` on the API call. For a representative day,
+pass it once for the whole batch:
+
+```python
+from revorchp_sm.api import predict_batch
+
+hours = [
+    dict(requested_mode="HP", heating_load_W=800_000, T_brine_in_C=65,
+         p_brine_bar=18, T_brine_out_min_C=45, m_brine_max_kg_s=10,
+         temperature_lift_K=25, sink_deltaT_K=15),
+    dict(requested_mode="OFF", heating_load_W=300_000),
+    dict(requested_mode="ORC", design_expander_stage_count=1, T_amb_C=9.7,
+         T_brine_in_C=105, p_brine_bar=18, T_brine_out_min_C=70,
+         m_brine_max_kg_s=6),
+]
+results = predict_batch(hours, backend="portable")
+assert results[1]["unmet_heat_W"] == 300_000
+```
+
+`predict_design_point`, `predict_operating_point` and `validity_bounds`
+accept the same backend argument. Result paths identify the model file
+actually loaded. For a side-by-side comparison of both backends, install
+`pip install ".[portable]"` from the repository root. Calls that omit
+`backend` use the reference joblib models.
+
+The [TANGO handoff](docs/tango-v1.0.2.md) gives the install command for the
+release tag and a batch example. The portable distribution identifies itself
+as `1.0.2+portable` in pip metadata and uses the same `revorchp_sm` import.
+
 ## Design commands
 
 The design result retains `orc_expander_fallback_probability` for compatibility

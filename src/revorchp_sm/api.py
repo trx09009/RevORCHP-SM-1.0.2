@@ -6,7 +6,7 @@ from typing import Any, Literal
 
 import pandas as pd
 
-from . import bundled_model_path
+from .bundle_io import Backend, resolve_model_path, validate_backend
 from .design_ann_vopt6_predictor import DesignANNModule
 from .domain import domain_status, validity_bounds
 from .hp_offdesign_surrogate_1mw_filtered_variants_vopt6 import predict_1mw_hp_performance
@@ -21,21 +21,22 @@ def predict_design_point(
     p_brine_bar: float,
     T_brine_out_min_C: float,
     model_path: str | Path | None = None,
+    backend: Backend = "joblib",
 ) -> dict[str, Any]:
     """Size one module and report its design-input domain and source limit.
 
     Inputs are the HP target load (W), mean ambient temperature (°C), design
     brine inlet temperature (°C), absolute brine pressure (bar), and minimum
     ORC brine outlet temperature (°C). The nominal HP inlet follows the
-    mapping stored in the design bundle. See `validity_bounds("design")`.
+    mapping stored in the design bundle. Set backend="portable" to use the
+    portable export. See `validity_bounds("design")` for its input limits.
 
     Returns the native `inputs`, `module_design` and `warnings` together
     with a `status` dictionary. Its `source_limited_nominal` flag is the
     design model's nominal HP source check. A missing model file raises
     FileNotFoundError. The design predictor's input and model errors propagate.
     """
-    if model_path is None:
-        model_path = bundled_model_path("design_ann_vopt6_module.joblib")
+    model_path = resolve_model_path("design", backend, model_path)
     result = DesignANNModule(model_path).predict_one(
         target_load_W=target_load_W,
         avg_T_amb_C=avg_T_amb_C,
@@ -43,7 +44,7 @@ def predict_design_point(
         p_brine_bar=p_brine_bar,
         T_brine_out_min_C=T_brine_out_min_C,
     )
-    result["status"] = domain_status("design", result["inputs"], model_path=model_path)
+    result["status"] = domain_status("design", result["inputs"], model_path=model_path, backend=backend)
     result["status"]["source_limited_nominal"] = bool(result["module_design"]["source_limited_nominal"])
     return result
 
@@ -52,12 +53,14 @@ def predict_operating_point(
     requested_mode: Literal["HP", "ORC", "OFF"],
     *,
     heating_load_W: float | None = None,
+    backend: Backend = "joblib",
     **inputs: Any,
 ) -> dict[str, Any]:
     """Evaluate one module in the operating mode selected by TANGO.
 
     Pass the selected predictor's usual keyword arguments. Installed model
-    files are used by default. HP requires a heating load in W. In ORC or
+    files are used by default. Set backend="portable" to use the exported
+    models for the requested mode. HP requires a heating load in W. In ORC or
     OFF, supplying the load allows the caller to track unmet heat. OFF
     needs no boundary conditions and skips prediction entirely.
 
@@ -71,6 +74,7 @@ def predict_operating_point(
     OFF reports zero used flow and None for unevaluated conditions.
     Each call is independent of mode history and backup dispatch.
     """
+    validate_backend(backend)
     if requested_mode not in ("HP", "ORC", "OFF"):
         raise ValueError("requested_mode must be 'HP', 'ORC' or 'OFF'")
     if heating_load_W is not None and (not isfinite(heating_load_W) or heating_load_W < 0):
@@ -88,10 +92,8 @@ def predict_operating_point(
     if requested_mode == "HP":
         if heating_load_W is None:
             raise ValueError("HP requires heating_load_W")
-        if "model_path" not in inputs:
-            inputs["model_path"] = bundled_model_path(
-                "hp_synthetic_year_surrogate_1mw_filtered_variants_vopt6_hp55_75_out35_45_sourcebalanced.joblib"
-            )
+        if "model_path" not in inputs or inputs["model_path"] is not None:
+            inputs["model_path"] = resolve_model_path("hp", backend, inputs.get("model_path"))
         prediction = predict_1mw_hp_performance(heating_load_W=heating_load_W, **inputs)
         hp = prediction["hp"]
         delivered_heat_W = hp["hp_Q_delivered_W"]
@@ -100,7 +102,7 @@ def predict_operating_point(
         branch_inputs = prediction["inputs"]
         used_flow = hp["hp_m_brine_kg_s"]
         outlet_temperature = hp["hp_T_brine_out_C"]
-        status = domain_status("hp", branch_inputs, model_path=inputs["model_path"])
+        status = domain_status("hp", branch_inputs, model_path=inputs["model_path"], backend=backend)
         hp_physical = hp["hp_physical_status_supported"]
         hp_pressure = hp["hp_pressure_state_supported"]
         if delivered_heat_W <= 0:
@@ -110,14 +112,10 @@ def predict_operating_point(
         else:
             operating_status = "partial_delivery"
     elif requested_mode == "ORC":
-        if "one_stage_model_path" not in inputs:
-            inputs["one_stage_model_path"] = bundled_model_path(
-                "orc_synthetic_year_surrogate_filtered_variants_vopt6.joblib"
-            )
-        if "two_stage_model_path" not in inputs:
-            inputs["two_stage_model_path"] = bundled_model_path(
-                "orc_synthetic_year_surrogate_filtered_variants_vopt6_two_stage.joblib"
-            )
+        for key, model in (("one_stage_model_path", "orc_one_stage"), ("two_stage_model_path", "orc_two_stage")):
+            # An explicit None marks a stage bundle as unavailable.
+            if key not in inputs or inputs[key] is not None:
+                inputs[key] = resolve_model_path(model, backend, inputs.get(key))
         prediction = predict_orc_performance_for_design(**inputs)
         orc = prediction["orc"]
         net_electric_power_W = orc["orc_P_net_W"]
@@ -126,7 +124,7 @@ def predict_operating_point(
         outlet_temperature = orc["orc_T_brine_out_C"]
         metadata = prediction["model_metadata"]
         model = "orc_one_stage" if metadata["expander_stage_count"] == 1 else "orc_two_stage"
-        status = domain_status(model, branch_inputs, model_path=metadata["model_path"])
+        status = domain_status(model, branch_inputs, model_path=metadata["model_path"], backend=backend)
         orc_diagnostics = orc["orc_machine_diagnostics_valid"]
         operating_status = "active" if orc["orc_prediction_active"] else "inactive"
     else:
@@ -163,17 +161,21 @@ def predict_operating_point(
     }
 
 
-def predict_batch(hourly_inputs: list[dict[str, Any]] | pd.DataFrame) -> list[dict[str, Any]]:
+def predict_batch(
+    hourly_inputs: list[dict[str, Any]] | pd.DataFrame, *, backend: Backend = "joblib"
+) -> list[dict[str, Any]]:
     """Evaluate one module for each row, in the supplied order.
 
     Each row supplies the keyword arguments to `predict_operating_point`,
-    including `requested_mode`. A DataFrame uses the same names as columns.
+    including `requested_mode`. Select the backend once per batch using its
+    keyword argument. A DataFrame uses the same names as columns.
     Leave unused cells blank. Missing cells are treated as omitted arguments.
     Use dictionaries when an explicit None must be passed to a predictor.
 
     An empty batch returns an empty list. On an invalid row, the single-point
     exception propagates with its zero-based batch position in a note.
     """
+    validate_backend(backend)
     is_table = isinstance(hourly_inputs, pd.DataFrame)
     if is_table:
         if not hourly_inputs.columns.is_unique:
@@ -196,7 +198,7 @@ def predict_batch(hourly_inputs: list[dict[str, Any]] | pd.DataFrame) -> list[di
                     key: value for key, value in row.items()
                     if not (pd.api.types.is_scalar(value) and pd.isna(value))
                 }
-            results.append(predict_operating_point(**row))
+            results.append(predict_operating_point(backend=backend, **row))
         except Exception as exc:
             exc.add_note(f"predict_batch row {position} (zero-based)")
             raise

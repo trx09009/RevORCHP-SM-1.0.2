@@ -31,6 +31,9 @@ dependencies = [
     "threadpoolctl>=3.2",
 ]
 
+[project.optional-dependencies]
+portable = ["onnxruntime>=1.20"]
+
 [project.urls]
 Repository = "https://github.com/trx09009/RevORCHP-SM-1.0.2"
 
@@ -50,7 +53,11 @@ packages = ["src/revorchp_sm"]
 include = [
     "/src",
     "/models",
+    "/docs",
     "/tests",
+    "/tools",
+    "/portable/pyproject.toml",
+    "/portable/hatch_build.py",
     "/*.py",
     "README.md",
     "LICENSE",

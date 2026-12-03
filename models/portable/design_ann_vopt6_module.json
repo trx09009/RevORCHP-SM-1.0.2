@@ -1,0 +1,439 @@
+{
+  "format": "revorchp-sm-portable-v1",
+  "reference_sha256": "5dca6c0675ab1c72a1e0207c1a42971e21397bc98fa9c99fad0e7ba6f1535e3e",
+  "bundle": {
+    "schema_version": "corrected_design_ann_v1",
+    "release": "1.0.1",
+    "base_input_columns": [
+      "target_load_W",
+      "avg_T_amb_C",
+      "T_brine_in_C",
+      "p_brine_bar",
+      "T_brine_out_min_C"
+    ],
+    "feature_columns": [
+      "target_load_W",
+      "avg_T_amb_C",
+      "T_brine_in_C",
+      "p_brine_bar",
+      "T_brine_out_min_C",
+      "source_deltaT_available_K",
+      "source_capacity_to_target_ratio",
+      "brine_in_minus_ambient_K",
+      "brine_out_min_minus_ambient_K"
+    ],
+    "learned_output_columns": [
+      "hp_Q_cond_W",
+      "hp_W_comp_W",
+      "hp_W_comp_nominal_required_W",
+      "hp_m_dot_ref_kg_s",
+      "hp_T_cond_C",
+      "hp_V_s_comp_m3rev",
+      "orc_Q_in_W",
+      "orc_P_gross_W",
+      "orc_P_pump_el_W",
+      "orc_P_acc_fan_W",
+      "orc_P_other_aux_W",
+      "orc_m_dot_orc_kg_s",
+      "orc_V_s_exp_stage1_m3rev",
+      "orc_V_s_exp_stage2_m3rev",
+      "common_hex_area_req_m2",
+      "common_hex_orc_area_req_m2",
+      "acc_area_req_m2",
+      "acc_margin",
+      "design_Q_geo_design_W"
+    ],
+    "report_output_columns": [
+      "hp_Q_cond_W",
+      "hp_W_comp_W",
+      "hp_W_comp_nominal_required_W",
+      "hp_m_dot_ref_kg_s",
+      "hp_T_cond_C",
+      "hp_V_s_comp_m3rev",
+      "orc_Q_in_W",
+      "orc_P_gross_W",
+      "orc_P_pump_el_W",
+      "orc_P_acc_fan_W",
+      "orc_P_other_aux_W",
+      "orc_m_dot_orc_kg_s",
+      "orc_V_s_exp_stage1_m3rev",
+      "orc_V_s_exp_stage2_m3rev",
+      "common_hex_area_req_m2",
+      "common_hex_orc_area_req_m2",
+      "acc_area_req_m2",
+      "acc_margin",
+      "design_Q_geo_design_W",
+      "hp_Q_cond_nominal_W",
+      "hp_Q_cond_achievable_W",
+      "hp_Q_evap_W",
+      "hp_Q_evap_nominal_required_W",
+      "hp_W_comp_operating_W",
+      "hp_COP_heating",
+      "hp_unmet_load_W",
+      "hp_load_coverage_fraction",
+      "hp_T_brine_in_C",
+      "hp_T_brine_out_min_C",
+      "hp_T_brine_out_C",
+      "hp_T_evap_C",
+      "hp_p_evap_bar",
+      "hp_p_cond_bar",
+      "hp_source_margin_at_nominal",
+      "source_limited_nominal",
+      "hp_source_projection_scale",
+      "source_energy_residual_W",
+      "hp_energy_balance_residual_W",
+      "orc_T_evap_C",
+      "orc_T_cond_C",
+      "orc_p_evap_bar",
+      "orc_p_cond_bar",
+      "orc_design_pressure_ratio",
+      "orc_expander_stage_count",
+      "orc_V_s_exp_m3rev",
+      "orc_Q_rej_W",
+      "orc_P_exp_el_W",
+      "orc_P_net_W",
+      "orc_eta_gross",
+      "orc_eta_net",
+      "orc_expander_fallback_probability",
+      "orc_source_projection_scale",
+      "orc_electrical_balance_residual_W",
+      "common_hex_UA_required_W_K",
+      "common_hex_orc_fits_in_hp_common_hx",
+      "acc_UA_required_W_K",
+      "design_m_brine_kg_s"
+    ],
+    "nominal_module_brine_flow_kg_s": 10.0,
+    "hp_brine_inlet_drop_K": 40.0,
+    "hp_brine_out_min_C": 45.0,
+    "input_bounds": {
+      "target_load_W": {
+        "min": 500000.0,
+        "max": 1000000.0
+      },
+      "avg_T_amb_C": {
+        "min": -10.0,
+        "max": 20.0
+      },
+      "T_brine_in_C": {
+        "min": 95.0,
+        "max": 115.0
+      },
+      "p_brine_bar": {
+        "min": 12.0,
+        "max": 24.0
+      },
+      "T_brine_out_min_C": {
+        "min": 60.0,
+        "max": 75.0
+      }
+    },
+    "stage_models": {
+      "1": {
+        "regressor": {
+          "$estimator": "tanh_mlp",
+          "parameters": {
+            "weights": [
+              {
+                "$array": "model/stage_models/1/regressor/weights/0"
+              },
+              {
+                "$array": "model/stage_models/1/regressor/weights/1"
+              },
+              {
+                "$array": "model/stage_models/1/regressor/weights/2"
+              }
+            ],
+            "biases": [
+              {
+                "$array": "model/stage_models/1/regressor/biases/0"
+              },
+              {
+                "$array": "model/stage_models/1/regressor/biases/1"
+              },
+              {
+                "$array": "model/stage_models/1/regressor/biases/2"
+              }
+            ],
+            "input_scaler": null,
+            "output_scaler": null,
+            "vector_output": false
+          }
+        },
+        "x_scaler": {
+          "$estimator": "standard_scaler",
+          "parameters": {
+            "mean": {
+              "$array": "model/stage_models/1/x_scaler/mean"
+            },
+            "scale": {
+              "$array": "model/stage_models/1/x_scaler/scale"
+            }
+          }
+        },
+        "y_scaler": {
+          "$estimator": "standard_scaler",
+          "parameters": {
+            "mean": {
+              "$array": "model/stage_models/1/y_scaler/mean"
+            },
+            "scale": {
+              "$array": "model/stage_models/1/y_scaler/scale"
+            }
+          }
+        },
+        "output_columns": [
+          "hp_Q_cond_W",
+          "hp_W_comp_W",
+          "hp_W_comp_nominal_required_W",
+          "hp_m_dot_ref_kg_s",
+          "hp_T_cond_C",
+          "hp_V_s_comp_m3rev",
+          "orc_Q_in_W",
+          "orc_P_gross_W",
+          "orc_P_pump_el_W",
+          "orc_P_acc_fan_W",
+          "orc_P_other_aux_W",
+          "orc_m_dot_orc_kg_s",
+          "orc_V_s_exp_stage1_m3rev",
+          "common_hex_area_req_m2",
+          "common_hex_orc_area_req_m2",
+          "acc_area_req_m2",
+          "acc_margin",
+          "design_Q_geo_design_W"
+        ],
+        "log_columns": [
+          "hp_Q_cond_W",
+          "hp_W_comp_W",
+          "hp_W_comp_nominal_required_W",
+          "hp_m_dot_ref_kg_s",
+          "hp_V_s_comp_m3rev",
+          "orc_Q_in_W",
+          "orc_P_gross_W",
+          "orc_P_pump_el_W",
+          "orc_P_acc_fan_W",
+          "orc_P_other_aux_W",
+          "orc_m_dot_orc_kg_s",
+          "orc_V_s_exp_stage1_m3rev",
+          "common_hex_area_req_m2",
+          "common_hex_orc_area_req_m2",
+          "acc_area_req_m2",
+          "acc_margin",
+          "design_Q_geo_design_W"
+        ],
+        "load_scaled_columns": [
+          "hp_Q_cond_W",
+          "hp_W_comp_W",
+          "hp_W_comp_nominal_required_W",
+          "hp_m_dot_ref_kg_s",
+          "hp_V_s_comp_m3rev",
+          "orc_Q_in_W",
+          "orc_P_gross_W",
+          "orc_P_pump_el_W",
+          "orc_P_acc_fan_W",
+          "orc_P_other_aux_W",
+          "orc_m_dot_orc_kg_s",
+          "orc_V_s_exp_stage1_m3rev",
+          "common_hex_area_req_m2",
+          "common_hex_orc_area_req_m2",
+          "acc_area_req_m2",
+          "design_Q_geo_design_W"
+        ]
+      },
+      "2": {
+        "regressor": {
+          "$estimator": "tanh_mlp",
+          "parameters": {
+            "weights": [
+              {
+                "$array": "model/stage_models/2/regressor/weights/0"
+              },
+              {
+                "$array": "model/stage_models/2/regressor/weights/1"
+              },
+              {
+                "$array": "model/stage_models/2/regressor/weights/2"
+              }
+            ],
+            "biases": [
+              {
+                "$array": "model/stage_models/2/regressor/biases/0"
+              },
+              {
+                "$array": "model/stage_models/2/regressor/biases/1"
+              },
+              {
+                "$array": "model/stage_models/2/regressor/biases/2"
+              }
+            ],
+            "input_scaler": null,
+            "output_scaler": null,
+            "vector_output": false
+          }
+        },
+        "x_scaler": {
+          "$estimator": "standard_scaler",
+          "parameters": {
+            "mean": {
+              "$array": "model/stage_models/2/x_scaler/mean"
+            },
+            "scale": {
+              "$array": "model/stage_models/2/x_scaler/scale"
+            }
+          }
+        },
+        "y_scaler": {
+          "$estimator": "standard_scaler",
+          "parameters": {
+            "mean": {
+              "$array": "model/stage_models/2/y_scaler/mean"
+            },
+            "scale": {
+              "$array": "model/stage_models/2/y_scaler/scale"
+            }
+          }
+        },
+        "output_columns": [
+          "hp_Q_cond_W",
+          "hp_W_comp_W",
+          "hp_W_comp_nominal_required_W",
+          "hp_m_dot_ref_kg_s",
+          "hp_T_cond_C",
+          "hp_V_s_comp_m3rev",
+          "orc_Q_in_W",
+          "orc_P_gross_W",
+          "orc_P_pump_el_W",
+          "orc_P_acc_fan_W",
+          "orc_P_other_aux_W",
+          "orc_m_dot_orc_kg_s",
+          "orc_V_s_exp_stage1_m3rev",
+          "orc_V_s_exp_stage2_m3rev",
+          "common_hex_area_req_m2",
+          "common_hex_orc_area_req_m2",
+          "acc_area_req_m2",
+          "acc_margin",
+          "design_Q_geo_design_W"
+        ],
+        "log_columns": [
+          "hp_Q_cond_W",
+          "hp_W_comp_W",
+          "hp_W_comp_nominal_required_W",
+          "hp_m_dot_ref_kg_s",
+          "hp_V_s_comp_m3rev",
+          "orc_Q_in_W",
+          "orc_P_gross_W",
+          "orc_P_pump_el_W",
+          "orc_P_acc_fan_W",
+          "orc_P_other_aux_W",
+          "orc_m_dot_orc_kg_s",
+          "orc_V_s_exp_stage1_m3rev",
+          "orc_V_s_exp_stage2_m3rev",
+          "common_hex_area_req_m2",
+          "common_hex_orc_area_req_m2",
+          "acc_area_req_m2",
+          "acc_margin",
+          "design_Q_geo_design_W"
+        ],
+        "load_scaled_columns": [
+          "hp_Q_cond_W",
+          "hp_W_comp_W",
+          "hp_W_comp_nominal_required_W",
+          "hp_m_dot_ref_kg_s",
+          "hp_V_s_comp_m3rev",
+          "orc_Q_in_W",
+          "orc_P_gross_W",
+          "orc_P_pump_el_W",
+          "orc_P_acc_fan_W",
+          "orc_P_other_aux_W",
+          "orc_m_dot_orc_kg_s",
+          "orc_V_s_exp_stage1_m3rev",
+          "orc_V_s_exp_stage2_m3rev",
+          "common_hex_area_req_m2",
+          "common_hex_orc_area_req_m2",
+          "acc_area_req_m2",
+          "design_Q_geo_design_W"
+        ]
+      }
+    },
+    "saturation_pressure_approximation": {
+      "fluid": "R1234ze(E)",
+      "domain_C": [
+        -5.0,
+        108.0
+      ],
+      "log_bar_coefficients": {
+        "$array": "model/saturation_pressure_approximation/log_bar_coefficients"
+      },
+      "degree": 36,
+      "fit_nodes": 513,
+      "independent_check_points": 4003,
+      "max_relative_error": 1.7125899587355775e-09,
+      "rms_relative_error": 3.427109216630033e-10,
+      "check_policy": "Shifted uniform physical-property grid, independent of Chebyshev fitting nodes and all ML labels"
+    },
+    "brine_enthalpy_table": {
+      "p_bar": {
+        "$array": "model/brine_enthalpy_table/p_bar"
+      },
+      "T_K": {
+        "$array": "model/brine_enthalpy_table/T_K"
+      },
+      "h_J_kg": {
+        "$array": "model/brine_enthalpy_table/h_J_kg"
+      },
+      "source_sha256": "92da8295b42c53a8c1270c5d4847de54bc7c93a610d887ee1907fee61ddb4df4"
+    },
+    "constants": {
+      "orc_cond_ambient_offset_K": 10.03458904109589,
+      "common_hex_U_W_m2K": 1200.0,
+      "acc_U_W_m2K": 50.0,
+      "eta_generator": 0.97,
+      "eta_pump_motor": 0.95
+    },
+    "reference_source_sha256": "3c3d76d0f5a3b1f575921941f6bfb68709ae590c41d2aa02a4bf1557ea661515",
+    "corrected_labels_sha256": "f679b831d6c138b17c99fc5323a0c173a994c601395bb126fc516d407a3af7ec",
+    "split_manifest_sha256": "43eea4db6a6139644ea13ab9061c3d81a952d8d6dcf74a1337f8f0766102cce1",
+    "runtime_dependencies": [
+      "numpy",
+      "pandas",
+      "scikit-learn",
+      "scipy",
+      "joblib",
+      "threadpoolctl"
+    ],
+    "projection_policy": "Algebraic first-law and source-capacity constraints; does not guarantee full thermodynamic feasibility or detailed machine-map root reproduction.",
+    "selection": {
+      "1": {
+        "stage": 1,
+        "hidden_layers": [
+          128,
+          128
+        ],
+        "seed": 21,
+        "validation_standardized_logtarget_MSE": 0.013759665219442661,
+        "train_rows": 697,
+        "validation_rows": 158,
+        "iterations": 2400,
+        "training_seconds": 14.89738700000089,
+        "warnings": [
+          "lbfgs failed to converge after 2400 iteration(s) (status=1):\nSTOP: TOTAL NO. OF ITERATIONS REACHED LIMIT\n\nIncrease the number of iterations to improve the convergence (max_iter=2400).\nYou might also want to scale the data as shown in:\n    https://scikit-learn.org/stable/modules/preprocessing.html"
+        ]
+      },
+      "2": {
+        "stage": 2,
+        "hidden_layers": [
+          64,
+          64
+        ],
+        "seed": 23,
+        "validation_standardized_logtarget_MSE": 0.0007610123448475222,
+        "train_rows": 503,
+        "validation_rows": 142,
+        "iterations": 2400,
+        "training_seconds": 4.9930473000022175,
+        "warnings": [
+          "lbfgs failed to converge after 2400 iteration(s) (status=1):\nSTOP: TOTAL NO. OF ITERATIONS REACHED LIMIT\n\nIncrease the number of iterations to improve the convergence (max_iter=2400).\nYou might also want to scale the data as shown in:\n    https://scikit-learn.org/stable/modules/preprocessing.html"
+        ]
+      }
+    }
+  }
+}

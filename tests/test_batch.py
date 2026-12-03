@@ -3,6 +3,7 @@ from copy import deepcopy
 from pathlib import Path
 from unittest.mock import patch
 
+import joblib
 import numpy as np
 import pandas as pd
 import pytest
@@ -31,7 +32,7 @@ def test_mixed_day_matches_24_individual_calls_and_reuses_models():
     table = pd.DataFrame(hours, index=[(23 - hour) // 2 for hour in range(24)])
     table_before = table.copy(deep=True)
     bundle_io.clear_bundle_cache()
-    with patch.object(bundle_io.joblib, "load", wraps=bundle_io.joblib.load) as load:
+    with patch.object(joblib, "load", wraps=joblib.load) as load:
         for inputs in (hours, table):
             results = api.predict_batch(inputs)
             assert isinstance(results, list)

@@ -2,17 +2,9 @@
 from math import isfinite
 from pathlib import Path
 
-from . import bundled_model_path
-from .bundle_io import load_bundle
+from .bundle_io import Backend, load_bundle, resolve_model_path
 from .orc_offdesign_surrogate_filtered_variants_vopt6 import ONE_STAGE_MIN_SUPPORTED_AMBIENT_C
 
-
-_FILES = {
-    "design": "design_ann_vopt6_module.joblib",
-    "hp": "hp_synthetic_year_surrogate_1mw_filtered_variants_vopt6_hp55_75_out35_45_sourcebalanced.joblib",
-    "orc_one_stage": "orc_synthetic_year_surrogate_filtered_variants_vopt6.joblib",
-    "orc_two_stage": "orc_synthetic_year_surrogate_filtered_variants_vopt6_two_stage.joblib",
-}
 
 # Round operating ranges declared for the nominal modules in the README.
 # The off-design bundles separately store extrema of retained training cases.
@@ -39,7 +31,7 @@ def _range(field, lower, upper):
     return {"min": lower, "max": upper, "unit": _unit(field)}
 
 
-def validity_bounds(model: str, *, model_path: str | Path | None = None) -> dict:
+def validity_bounds(model: str, *, model_path: str | Path | None = None, backend: Backend = "joblib") -> dict:
     """Return fresh dictionaries describing the ranges for one released module.
 
     Choose 'design', 'hp', 'orc_one_stage' or 'orc_two_stage'. Units are
@@ -49,14 +41,13 @@ def validity_bounds(model: str, *, model_path: str | Path | None = None) -> dict
     inlet offset (K), HP minimum outlet (°C) and nominal flow (kg/s) are
     fixed conditions. The one-stage declared ambient minimum is provisional.
     The declared off-design domain applies to this release's nominal hardware.
-    An optional model_path locates a compatible copy of the selected bundle.
+    Choose backend="portable" for the exported models. An optional model_path
+    locates a compatible reference bundle or portable JSON manifest.
 
     Raises ValueError for an unknown model or mismatched bundle,
     FileNotFoundError for a missing bundle and KeyError for missing metadata.
     """
-    if model not in _FILES:
-        raise ValueError(f"Unknown model {model!r}. Choose from {', '.join(_FILES)}")
-    bundle = load_bundle(model_path if model_path is not None else bundled_model_path(_FILES[model]))
+    bundle = load_bundle(resolve_model_path(model, backend, model_path))
     if model == "hp" and bundle.get("bundle_version") != "corrected_thermodynamic_reference_1.0.1":
         raise ValueError("The supplied bundle does not match the released HP model")
     fit, fixed, training = {}, {}, {}
@@ -88,7 +79,7 @@ def validity_bounds(model: str, *, model_path: str | Path | None = None) -> dict
     }
 
 
-def domain_status(model: str, feature_values, *, model_path: str | Path | None = None) -> dict:
+def domain_status(model: str, feature_values, *, model_path: str | Path | None = None, backend: Backend = "joblib") -> dict:
     """Compare native predictor inputs (with derived HP features) to all applicable ranges.
 
     Use the selected prediction's own feature values in their native units.
@@ -99,7 +90,7 @@ def domain_status(model: str, feature_values, *, model_path: str | Path | None =
     reported separately by the calling predictor. Raises KeyError for missing
     features and ValueError for nonfinite values or an unknown model.
     """
-    limits = validity_bounds(model, model_path=model_path)
+    limits = validity_bounds(model, model_path=model_path, backend=backend)
     violations = []
     status = {"model": model}
     for basis, section, flag in (

@@ -18,11 +18,11 @@ import argparse
 import json
 from pathlib import Path
 from typing import Any
-import joblib
 import numpy as np
 import pandas as pd
 
 from . import bundled_model_path
+from .bundle_io import read_bundle
 
 SMALL = 1.0e-12
 DUAL_STAGE_DESIGN_PRESSURE_RATIO_THRESHOLD = 8.0
@@ -115,7 +115,7 @@ class DesignANNModule:
     Parameters
     ----------
     model_path : str or pathlib.Path
-        Path to the design bundle, normally
+        Path to the design bundle (joblib reference or portable JSON manifest), normally
         ``models/design_ann_vopt6_module.joblib``.
 
     Attributes
@@ -147,7 +147,7 @@ class DesignANNModule:
 
     def __init__(self, model_path: str | Path) -> None:
         self.model_path = Path(model_path).resolve()
-        self.bundle = joblib.load(self.model_path)
+        self.bundle = read_bundle(self.model_path)
         if self.bundle.get("schema_version") != "corrected_design_ann_v1":
             raise ValueError("This predictor requires the corrected design ANN bundle")
         self.base_inputs = list(self.bundle["base_input_columns"])
