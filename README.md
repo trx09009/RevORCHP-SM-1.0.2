@@ -143,13 +143,13 @@ hours = [
     dict(requested_mode="HP", heating_load_W=800_000, T_brine_in_C=65,
          p_brine_bar=18, T_brine_out_min_C=45, m_brine_max_kg_s=10,
          temperature_lift_K=25, sink_deltaT_K=15),
+    dict(requested_mode="OFF", heating_load_W=300_000),
     dict(requested_mode="ORC", design_expander_stage_count=1, T_amb_C=9.7,
          T_brine_in_C=105, p_brine_bar=18, T_brine_out_min_C=70,
          m_brine_max_kg_s=8),
-    dict(requested_mode="OFF", heating_load_W=300_000),
 ]
 results = predict_batch(hours)
-assert results[2]["unmet_heat_W"] == 300_000
+assert results[1]["unmet_heat_W"] == 300_000
 ```
 
 A pandas DataFrame with these column names also works, e.g.
@@ -162,7 +162,111 @@ An empty batch returns `[]`. A row that raises an exception stops the
 call and the traceback identifies its zero-based position. Operating
 warnings are returned with the corresponding prediction.
 
-## Operating domain and units
+The three rows illustrate a reversal with one full OFF hour. TANGO schedules
+at least one full OFF hour between HP and ORC operation of the same module,
+in either direction. An existing full OFF hour satisfies this requirement.
+The surrogate evaluates the supplied schedule one row at a time. TANGO
+carries the last mode across consecutive batches. When TANGO repeats a
+representative day, it also checks the transition from the last hour to the
+first. For example, a day ending in HP cannot restart in ORC at midnight
+without an intervening OFF hour. The OFF result reports the demand TANGO
+needs to cover from another source that hour.
+
+## Hourly plant totals and investment cost
+
+TANGO selects each module's mode and allocates the heating load and available
+brine flow. Evaluate the modules at their assigned conditions and call
+`aggregate_modules` with their results for **one hour** and the demand of
+the whole plant. For a time series, aggregate the modules separately at
+each time step.
+
+```python
+from revorchp_sm.api import predict_operating_point
+from revorchp_sm.plant import aggregate_modules, plant_capex_eur
+
+hp_inputs = dict(T_brine_in_C=65, T_brine_out_min_C=45, p_brine_bar=18,
+                 m_brine_max_kg_s=8, temperature_lift_K=25, sink_deltaT_K=15)
+module_results = [
+    predict_operating_point("HP", heating_load_W=700_000, **hp_inputs),
+    predict_operating_point("HP", heating_load_W=700_000, **hp_inputs),
+    predict_operating_point("OFF"),
+]
+plant = aggregate_modules(module_results, heating_load_W=1_600_000)
+assert plant["unmet_heat_W"] == max(0.0, 1_600_000 - plant["delivered_heat_W"])
+assert plant_capex_eur(3_000_000) == 1_800_000
+```
+
+The plant totals are `delivered_heat_W`, `net_electric_power_W` (positive
+for export), `used_flow_kg_s` and `unmet_heat_W`. Unallocated demand counts
+towards the shortfall. The ordered `module_results` retain each branch's
+outlet temperature, flow and operating status for TANGO's mixing calculation.
+The aggregation accepts results from any model with the documented fields.
+
+`plant_capex_eur(installed_hp_capacity_W)` uses a 2026 quote of €600,000 per
+MW of installed nominal HP heating capacity and returns **2026 EUR** without
+inflation adjustment. Include idle modules in the installed capacity. Three
+nominal 1 MW modules have an estimated CAPEX of €1.8 million, regardless of
+how many operate in a particular hour. This function estimates investment only.
+
+## Brine conditions at each module
+
+For hourly HP and ORC calls, TANGO supplies `T_brine_in_C` and `p_brine_bar`
+at the geothermal exchanger inlet and the available flow for this module in
+`m_brine_max_kg_s`. For an HP downstream of direct heat extraction, pass the
+temperature leaving that upstream exchanger. The 40 K conversion in the
+design model applies only to its nominal design temperature mapping.
+
+The released HP and ORC off-design bundles use a constant brine specific
+heat of 4,200 J/(kg·K) in their exchanger energy balances.
+The hourly result's `brine["outlet_temperature_C"]` and `brine["used_flow_kg_s"]`
+give the branch outlet temperature and the flow through the module. TANGO
+handles bypass mixing and reinjection. It sums the enthalpy flows of the
+return streams, divides by their combined mass flow, then evaluates the
+mixed temperature at the return pressure. Exclude zero-flow branches from
+the sum. When the total return flow is zero there is no mixed temperature.
+
+## Reading validity and status in Python
+
+```python
+from revorchp_sm.api import predict_operating_point, validity_bounds
+
+limits = validity_bounds("orc_one_stage")
+assert limits["declared_bounds"]["T_amb_C"]["min"] == -11.9
+hour = predict_operating_point(
+    "ORC", design_expander_stage_count=1, T_amb_C=-13, T_brine_in_C=105,
+    p_brine_bar=18, T_brine_out_min_C=70, m_brine_max_kg_s=6,
+)
+assert hour["status"]["within_declared_bounds"] is False
+assert hour["status"]["within_training_bounds"] is True
+```
+
+Use `validity_bounds` with `design`, `hp`, `orc_one_stage` or `orc_two_stage`.
+The result gives the bounds and units for the selected hardware, its fit
+limits and any fixed design conditions. For design, use
+`revorchp_sm.api.predict_design_point` to read the input status and the
+nominal HP source-limit flag alongside the design prediction.
+
+| Result field in `status` | How TANGO can use it |
+| --- | --- |
+| `within_declared_bounds` | Check the published operating envelope. |
+| `within_training_bounds` | Check the sampled feature ranges stored in the bundle. This is `None` for design. |
+| `within_fit_limits` | Check the HP fitting threshold of 200 kW. An unavailable check returns `None`. |
+| `extrapolated`, `violations` | Identify excursions past training or fitting limits, and inspect each violation by feature and basis. Design uses its declared limits for the extrapolation check. |
+| `operating_status` | Read `active`, `partial_delivery`, `inactive` or scheduled `off` for an hourly point. Read `unmet_heat_W` for the shortfall. |
+
+HP also reports `hp_pressure_state_supported` for reconstructed pressures
+and `hp_physical_status_supported` for the classifier check. The released
+HP bundle has no physical-status classifier and its predictor defaults that
+flag to true. ORC reports `orc_machine_diagnostics_valid`. Unavailable
+mode-specific checks are returned as `None`.
+
+Valid numeric inputs outside a range are passed through to the predictor.
+TANGO can flag those hours for a separate analytical evaluation when the same
+hardware and boundary conditions are available. An OFF hour skips the domain
+checks. The native prediction retains its warnings. Invalid calls raise their
+usual exceptions.
+
+## Operating domain and units for version 1.0.2
 
 Temperatures are °C, pressures are absolute bar, heat/power are W in the Python API, mass flow is kg/s, displacement is m³/rev, areas are m², and temperature differences are K. Command options ending in `mw` use MW. Input ordering and bounds are embedded in every bundle. Warnings identify marginal extrapolation; rectangular input bounds do not establish manufacturer map validity for every possible joint condition.
 
@@ -176,6 +280,14 @@ temperatures the predictor uses the supplied value and adds a message to
 `warnings`. The one-stage bundle records −15.2 °C as its lower training bound,
 so inputs below −15.2 °C also receive the existing training-range warning.
 For two-stage ORC, the lower ambient limit is −15.2 °C.
+
+### Planned dataset expansion in version 1.0.3
+
+Version 1.0.2 uses the datasets and operating ranges above. Version 1.0.3
+will follow with an expanded dataset and retrained models for a wider range
+of brine inlet temperatures and pressures. The planned expansion keeps the
+current per-module maximum flow for each hardware case. NTUA will publish
+the revised limits with the retrained models after independent validation.
 
 ## Fresh reserved-test accuracy
 
@@ -199,6 +311,8 @@ These scores measure agreement with the corrected thermodynamic simulator. Numer
 - `pyproject.toml`
 - `src/revorchp_sm/__init__.py`
 - `src/revorchp_sm/api.py`
+- `src/revorchp_sm/domain.py`
+- `src/revorchp_sm/plant.py`
 - `src/revorchp_sm/bundle_io.py`
 - `src/revorchp_sm/design_ann_vopt6_predictor.py`
 - `src/revorchp_sm/reversible_design_ann_vopt6_wrapper.py`
